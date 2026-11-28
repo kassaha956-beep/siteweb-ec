@@ -1,6 +1,41 @@
 const { pool, withTransaction } = require('../config/db');
+const { ensureAllFeaturesSchema } = require('../config/ensureAllFeaturesSchema');
 const { productSchema } = require('../validators');
 const { getSuggestedProducts, parsePositiveIntList } = require('../services/recommendationService');
+const { logActivity } = require('../services/auditService');
+
+async function syncProductVariants(conn, productId, variants, baseSku) {
+  if (!Array.isArray(variants)) return null;
+
+  await conn.query('DELETE FROM product_variants WHERE product_id = ?', [productId]);
+  let totalVariantStock = 0;
+
+  for (let i = 0; i < variants.length; i++) {
+    const v = variants[i];
+    const isActive = v.is_active !== false ? 1 : 0;
+    const vStock = parseInt(v.stock_quantity || 0, 10);
+    if (isActive) {
+      totalVariantStock += vStock;
+    }
+    const vSku = v.sku && v.sku.trim() ? v.sku.trim() : `${baseSku || `BYD-${productId}`}-V${i + 1}`;
+    await conn.query(
+      `INSERT INTO product_variants
+        (product_id, label, sku, price, discount_price, stock_quantity, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        productId,
+        v.label.trim(),
+        vSku,
+        v.price,
+        v.discount_price || null,
+        vStock,
+        isActive,
+      ]
+    );
+  }
+
+  return variants.length > 0 ? totalVariantStock : null;
+}
 
 function slugify(text) {
   return text
@@ -15,6 +50,7 @@ function slugify(text) {
 // Public / Admin: Get products with filters & pagination
 async function getProducts(req, res, next) {
   try {
+    await ensureAllFeaturesSchema();
     const {
       page = 1,
       limit = 12,
@@ -119,7 +155,22 @@ async function getProducts(req, res, next) {
           WHERE product_id = p.id 
           ORDER BY is_primary DESC, display_order ASC, id ASC 
           LIMIT 1
-        ) as primary_image
+        ) as primary_image,
+        (
+          SELECT ROUND(AVG(rating), 1)
+          FROM product_reviews
+          WHERE product_id = p.id AND is_approved = 1
+        ) as avg_rating,
+        (
+          SELECT COUNT(*)
+          FROM product_reviews
+          WHERE product_id = p.id AND is_approved = 1
+        ) as reviews_count,
+        (
+          SELECT COUNT(*)
+          FROM product_variants
+          WHERE product_id = p.id AND is_active = 1
+        ) as variants_count
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN categories pcat ON c.parent_id = pcat.id
@@ -149,6 +200,7 @@ async function getProducts(req, res, next) {
 // Public: Get featured products
 async function getFeaturedProducts(req, res, next) {
   try {
+    await ensureAllFeaturesSchema();
     const limit = parseInt(req.query.limit || '8', 10);
     const query = `
       SELECT 
@@ -161,7 +213,17 @@ async function getFeaturedProducts(req, res, next) {
           WHERE product_id = p.id 
           ORDER BY is_primary DESC, display_order ASC, id ASC 
           LIMIT 1
-        ) as primary_image
+        ) as primary_image,
+        (
+          SELECT ROUND(AVG(rating), 1)
+          FROM product_reviews
+          WHERE product_id = p.id AND is_approved = 1
+        ) as avg_rating,
+        (
+          SELECT COUNT(*)
+          FROM product_reviews
+          WHERE product_id = p.id AND is_approved = 1
+        ) as reviews_count
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       WHERE p.is_active = 1 AND p.is_featured = 1
@@ -178,6 +240,7 @@ async function getFeaturedProducts(req, res, next) {
 // Public: Get product by slug or id + increment views
 async function getProduct(req, res, next) {
   try {
+    await ensureAllFeaturesSchema();
     const { idOrSlug } = req.params;
     const isNum = /^\d+$/.test(idOrSlug);
 
@@ -209,6 +272,27 @@ async function getProduct(req, res, next) {
       [product.id]
     );
     product.images = images;
+
+    // Fetch variants
+    const includeInactiveVariants = req.query.admin === 'true';
+    const [variants] = await pool.query(
+      `SELECT id, label, sku, price, discount_price, stock_quantity, is_active
+       FROM product_variants
+       WHERE product_id = ? ${includeInactiveVariants ? '' : 'AND is_active = 1'}
+       ORDER BY price ASC, id ASC`,
+      [product.id]
+    );
+    product.variants = variants;
+
+    // Fetch review summary
+    const [reviewStats] = await pool.query(
+      `SELECT ROUND(AVG(rating), 1) as avg_rating, COUNT(*) as reviews_count
+       FROM product_reviews
+       WHERE product_id = ? AND is_approved = 1`,
+      [product.id]
+    );
+    product.avg_rating = reviewStats[0]?.avg_rating || 0;
+    product.reviews_count = reviewStats[0]?.reviews_count || 0;
 
     // Fetch intelligent purchase-based & similarity suggestions
     product.related_products = await getSuggestedProducts({
@@ -254,7 +338,12 @@ async function getProductSuggestions(req, res, next) {
 // Admin: Create product
 async function createProduct(req, res, next) {
   try {
+    await ensureAllFeaturesSchema();
     const validated = productSchema.parse(req.body);
+    const hasVariants = Array.isArray(validated.variants) && validated.variants.length > 0;
+    const effectiveStock = hasVariants
+      ? validated.variants.reduce((sum, v) => sum + (v.is_active === false ? 0 : parseInt(v.stock_quantity || 0, 10)), 0)
+      : validated.stock_quantity || 0;
 
     let baseSlug = slugify(validated.name);
     let slug = baseSlug;
@@ -282,7 +371,7 @@ async function createProduct(req, res, next) {
           validated.price,
           validated.discount_price || null,
           validated.cost_price || 0,
-          validated.stock_quantity || 0,
+          effectiveStock,
           sku,
           validated.is_active ? 1 : 0,
           validated.is_featured ? 1 : 0,
@@ -304,16 +393,29 @@ async function createProduct(req, res, next) {
         }
       }
 
+      // 2b. Insert variants if provided
+      if (hasVariants) {
+        await syncProductVariants(conn, productId, validated.variants, sku);
+      }
+
       // 3. Record initial stock in inventory_movements
-      if (validated.stock_quantity > 0) {
+      if (effectiveStock > 0) {
         await conn.query(
           `INSERT INTO inventory_movements (product_id, admin_id, movement_type, quantity, previous_stock, new_stock, reason)
            VALUES (?, ?, 'in', ?, 0, ?, 'Stock initial lors de la création du produit')`,
-          [productId, req.admin ? req.admin.id : null, validated.stock_quantity, validated.stock_quantity]
+          [productId, req.admin ? req.admin.id : null, effectiveStock, effectiveStock]
         );
       }
 
       return productId;
+    });
+
+    await logActivity({
+      actor: req.admin,
+      action: 'product_created',
+      entity: 'product',
+      entityId: result,
+      details: `Produit créé : ${validated.name}`,
     });
 
     const [created] = await pool.query('SELECT * FROM products WHERE id = ?', [result]);
@@ -330,6 +432,7 @@ async function createProduct(req, res, next) {
 // Admin: Update product
 async function updateProduct(req, res, next) {
   try {
+    await ensureAllFeaturesSchema();
     const { id } = req.params;
     const validated = productSchema.parse(req.body);
 
@@ -353,9 +456,22 @@ async function updateProduct(req, res, next) {
     }
 
     await withTransaction(async (conn) => {
+      const hasVariantsInput = Array.isArray(validated.variants);
+      let newStock = validated.stock_quantity;
+      if (hasVariantsInput) {
+        const syncedStock = await syncProductVariants(
+          conn,
+          id,
+          validated.variants,
+          validated.sku || currentProduct.sku
+        );
+        if (syncedStock !== null) {
+          newStock = syncedStock;
+        }
+      }
+
       // Check if stock changed directly
       const oldStock = currentProduct.stock_quantity;
-      const newStock = validated.stock_quantity;
       if (oldStock !== newStock) {
         const diff = newStock - oldStock;
         await conn.query(
@@ -420,6 +536,14 @@ async function updateProduct(req, res, next) {
       }
     });
 
+    await logActivity({
+      actor: req.admin,
+      action: 'product_updated',
+      entity: 'product',
+      entityId: Number(id),
+      details: `Produit modifié : ${validated.name}`,
+    });
+
     const [updated] = await pool.query('SELECT * FROM products WHERE id = ?', [id]);
     return res.json({
       success: true,
@@ -440,6 +564,13 @@ async function deleteProduct(req, res, next) {
     if (ordersCount[0].count > 0) {
       // Historical orders exist! Deactivate instead of hard delete to protect history
       await pool.query('UPDATE products SET is_active = 0 WHERE id = ?', [id]);
+      await logActivity({
+        actor: req.admin,
+        action: 'product_deactivated',
+        entity: 'product',
+        entityId: Number(id),
+        details: `Produit #${id} désactivé (commandes existantes)`,
+      });
       return res.json({
         success: true,
         message: 'Ce produit figure dans des commandes passées. Il a été désactivé pour préserver l\'intégrité des rapports financiers.',
@@ -447,6 +578,13 @@ async function deleteProduct(req, res, next) {
     }
 
     await pool.query('DELETE FROM products WHERE id = ?', [id]);
+    await logActivity({
+      actor: req.admin,
+      action: 'product_deleted',
+      entity: 'product',
+      entityId: Number(id),
+      details: `Produit #${id} supprimé`,
+    });
     return res.json({ success: true, message: 'Produit supprimé définitivement avec succès.' });
   } catch (err) {
     next(err);

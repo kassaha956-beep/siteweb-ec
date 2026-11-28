@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { ShieldCheck, Truck, ArrowLeft, CheckCircle2, AlertCircle, ShoppingBag, Lock } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { wilayaService, orderService } from '../../services/api';
+import { wilayaService, orderService, resolveImageUrl } from '../../services/api';
 
 export default function CheckoutPage() {
   const { t, lang } = useLanguage();
@@ -23,6 +23,7 @@ export default function CheckoutPage() {
     fullName: '',
     phone: '',
     wilayaId: '',
+    deliveryType: 'home',
     commune: '',
     address: '',
     orderNotes: '',
@@ -64,7 +65,13 @@ export default function CheckoutPage() {
     setSelectedWilaya(found || null);
   };
 
-  const deliveryFee = selectedWilaya ? parseFloat(selectedWilaya.delivery_fee) : 0;
+  const deliveryFee = selectedWilaya
+    ? parseFloat(
+        formData.deliveryType === 'stop_desk'
+          ? (selectedWilaya.stop_desk_fee ?? selectedWilaya.delivery_fee)
+          : selectedWilaya.delivery_fee
+      )
+    : 0;
   const finalTotal = Math.max(0, cartSubtotal - couponDiscount + deliveryFee);
 
   const handleSubmitOrder = async (e) => {
@@ -100,12 +107,14 @@ export default function CheckoutPage() {
         full_name: formData.fullName.trim(),
         phone: formData.phone.trim(),
         wilaya_id: parseInt(formData.wilayaId, 10),
+        delivery_type: formData.deliveryType,
         commune: formData.commune.trim(),
         address: formData.address.trim(),
         order_notes: formData.orderNotes.trim() || null,
         coupon_code: appliedCoupon ? appliedCoupon.code : null,
         items: cartItems.map((item) => ({
           product_id: item.id,
+          variant_id: item.variant_id || null,
           quantity: item.quantity,
         })),
       };
@@ -125,6 +134,7 @@ export default function CheckoutPage() {
             'biyodo_last_order_suggestions',
             JSON.stringify(res.data.suggestions || [])
           );
+          sessionStorage.setItem('biyodo_last_order', JSON.stringify(res.data.order));
         } catch (storageErr) {
           console.error('Could not persist purchase suggestion state:', storageErr);
         }
@@ -246,11 +256,55 @@ export default function CheckoutPage() {
                         <option value="">{t('checkout.selectWilaya')}</option>
                         {wilayas.map((w) => (
                           <option key={w.id} value={w.id}>
-                            {w.code} - {lang === 'ar' && w.name_ar ? w.name_ar : w.name} ({parseFloat(w.delivery_fee).toLocaleString()} {currency})
+                            {w.code} - {lang === 'ar' && w.name_ar ? w.name_ar : w.name} ({parseFloat(formData.deliveryType === 'stop_desk' ? (w.stop_desk_fee ?? w.delivery_fee) : w.delivery_fee).toLocaleString()} {currency})
                           </option>
                         ))}
                       </select>
                     )}
+                  </div>
+
+                  {/* Delivery Mode: Home vs Stop-Desk */}
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
+                      Mode de Livraison
+                    </label>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, deliveryType: 'home' })}
+                        className={`p-3 rounded-2xl border-2 text-left text-xs transition-all flex items-center justify-between ${
+                          formData.deliveryType === 'home'
+                            ? 'border-[#54243F] bg-[#FFF9F7] text-[#54243F]'
+                            : 'border-[#F5DCE5] bg-white text-[#6f6877]'
+                        }`}
+                      >
+                        <div>
+                          <p className="font-bold">Livraison à Domicile</p>
+                          <p className="text-[10px]">Remise directe devant chez vous</p>
+                        </div>
+                        <span className="font-bold text-sm text-[#54243F]">
+                          {selectedWilaya ? `${parseFloat(selectedWilaya.delivery_fee).toLocaleString()} ${currency}` : '—'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, deliveryType: 'stop_desk' })}
+                        className={`p-3 rounded-2xl border-2 text-left text-xs transition-all flex items-center justify-between ${
+                          formData.deliveryType === 'stop_desk'
+                            ? 'border-emerald-700 bg-emerald-50/50 text-emerald-900'
+                            : 'border-[#F5DCE5] bg-white text-[#6f6877]'
+                        }`}
+                      >
+                        <div>
+                          <p className="font-bold">Stop-Desk (Bureau / Point Relais)</p>
+                          <p className="text-[10px]">Tarif réduit — Retrait en agence</p>
+                        </div>
+                        <span className="font-bold text-sm text-emerald-700">
+                          {selectedWilaya ? `${parseFloat(selectedWilaya.stop_desk_fee ?? selectedWilaya.delivery_fee).toLocaleString()} ${currency}` : '—'}
+                        </span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Commune */}
@@ -339,16 +393,17 @@ export default function CheckoutPage() {
                 {/* Items scroll list */}
                 <div className="max-h-64 overflow-y-auto space-y-3 pr-1 divide-y divide-[#F5DCE5]/60">
                   {cartItems.map((item) => (
-                    <div key={item.id} className="pt-3 first:pt-0 flex items-center justify-between gap-3 text-xs">
+                    <div key={item.cartKey || item.id} className="pt-3 first:pt-0 flex items-center justify-between gap-3 text-xs">
                       <div className="flex items-center gap-3">
                         <img
-                          src={item.image_url || 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=150&q=80'}
+                          src={resolveImageUrl(item.image_url)}
                           alt={item.name}
                           className="w-12 h-12 rounded-xl object-cover border border-[#F5DCE5] bg-[#FFF9F7]"
                         />
                         <div>
                           <p className="font-serif font-bold text-[#54243F] line-clamp-1">
                             {item.name}
+                            {item.variant_label ? ` (${item.variant_label})` : ''}
                           </p>
                           <p className="text-[#6f6877] text-[11px]">
                             {t('checkout.quantityLabel')} <strong>{item.quantity}</strong> × {item.price.toLocaleString()} {currency}

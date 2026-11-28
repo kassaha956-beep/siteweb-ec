@@ -1,6 +1,8 @@
 const bcrypt = require('bcryptjs');
 const { pool, withTransaction } = require('../config/db');
+const { ensureAllFeaturesSchema } = require('../config/ensureAllFeaturesSchema');
 const { workerCreateSchema, workerUpdateSchema } = require('../validators');
+const { logActivity } = require('../services/auditService');
 
 // Admin: Get roles & permissions metadata for worker creation
 async function getWorkerMeta(req, res, next) {
@@ -240,10 +242,35 @@ async function deleteWorker(req, res, next) {
     }
 
     await pool.query('DELETE FROM workers WHERE id = ?', [id]);
+    await logActivity({
+      actor: req.admin,
+      action: 'worker_deleted',
+      entity: 'worker',
+      entityId: Number(id),
+      details: `Employé #${id} supprimé`,
+    });
     return res.json({
       success: true,
       message: 'Employé supprimé avec succès.',
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Admin: Get activity audit logs
+async function getActivityLogs(req, res, next) {
+  try {
+    await ensureAllFeaturesSchema();
+    const limit = Math.min(200, Math.max(10, parseInt(req.query.limit || '60', 10)));
+    const [logs] = await pool.query(
+      `SELECT id, actor_type, actor_id, actor_name, action, entity, entity_id, details, created_at
+       FROM activity_logs
+       ORDER BY created_at DESC, id DESC
+       LIMIT ?`,
+      [limit]
+    );
+    return res.json({ success: true, data: logs });
   } catch (err) {
     next(err);
   }
@@ -255,4 +282,5 @@ module.exports = {
   createWorker,
   updateWorker,
   deleteWorker,
+  getActivityLogs,
 };

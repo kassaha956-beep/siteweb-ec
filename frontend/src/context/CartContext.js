@@ -45,30 +45,40 @@ export function CartProvider({ children }) {
     }
   }, [appliedCoupon, isLoaded]);
 
-  const addToCart = (product, quantity = 1) => {
+  const addToCart = (product, quantity = 1, variant = null) => {
+    const cartKey = variant ? `${product.id}-${variant.id}` : `${product.id}`;
     setCartItems((prev) => {
-      const existing = prev.find((item) => item.id === product.id);
-      const effectivePrice = product.discount_price && parseFloat(product.discount_price) > 0
-        ? parseFloat(product.discount_price)
-        : parseFloat(product.price);
+      const existing = prev.find((item) => (item.cartKey || `${item.id}`) === cartKey);
+      const rawPrice = variant ? variant.price : product.price;
+      const rawDiscount = variant ? variant.discount_price : product.discount_price;
+      const effectivePrice = rawDiscount && parseFloat(rawDiscount) > 0
+        ? parseFloat(rawDiscount)
+        : parseFloat(rawPrice);
 
-      const maxStock = product.stock_quantity !== undefined ? product.stock_quantity : 999;
+      const maxStock = variant && variant.stock_quantity !== undefined
+        ? variant.stock_quantity
+        : product.stock_quantity !== undefined
+          ? product.stock_quantity
+          : 999;
 
       if (existing) {
         const newQty = Math.min(existing.quantity + quantity, maxStock);
         return prev.map((item) =>
-          item.id === product.id ? { ...item, quantity: newQty } : item
+          (item.cartKey || `${item.id}`) === cartKey ? { ...item, quantity: newQty } : item
         );
       } else {
         const initialQty = Math.min(quantity, maxStock);
         return [
           ...prev,
           {
+            cartKey,
             id: product.id,
+            variant_id: variant ? variant.id : null,
+            variant_label: variant ? variant.label : null,
             name: product.name,
             slug: product.slug,
             price: effectivePrice,
-            original_price: parseFloat(product.price),
+            original_price: parseFloat(rawPrice),
             image_url: product.primary_image || (product.images && product.images[0]?.image_url) || '',
             category_name: product.category_name || '',
             quantity: initialQty,
@@ -80,14 +90,15 @@ export function CartProvider({ children }) {
     setIsCartOpen(true);
   };
 
-  const updateQuantity = (productId, quantity) => {
+  const updateQuantity = (targetKey, quantity) => {
+    const keyStr = String(targetKey);
     if (quantity <= 0) {
-      removeFromCart(productId);
+      removeFromCart(keyStr);
       return;
     }
     setCartItems((prev) =>
       prev.map((item) => {
-        if (item.id === productId) {
+        if ((item.cartKey || `${item.id}`) === keyStr || `${item.id}` === keyStr) {
           const maxStock = item.stock_quantity !== undefined ? item.stock_quantity : 999;
           return { ...item, quantity: Math.min(quantity, maxStock) };
         }
@@ -96,8 +107,11 @@ export function CartProvider({ children }) {
     );
   };
 
-  const removeFromCart = (productId) => {
-    setCartItems((prev) => prev.filter((item) => item.id !== productId));
+  const removeFromCart = (targetKey) => {
+    const keyStr = String(targetKey);
+    setCartItems((prev) =>
+      prev.filter((item) => (item.cartKey || `${item.id}`) !== keyStr && `${item.id}` !== keyStr)
+    );
   };
 
   const clearCart = () => {

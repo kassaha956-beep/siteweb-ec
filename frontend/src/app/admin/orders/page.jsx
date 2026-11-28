@@ -15,16 +15,26 @@ import {
   X,
   Clock,
   Package,
+  Download,
+  UserCheck,
+  Tag,
 } from 'lucide-react';
 import { adminService } from '../../../services/api';
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState([]);
+  const [workers, setWorkers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
+  const [assignedToMe, setAssignedToMe] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [currentPage, setCurrentPage] = useState(1);
+
+  // Bulk selection & printing
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [labelsModalOpen, setLabelsModalOpen] = useState(false);
+  const [assignLoadingId, setAssignLoadingId] = useState(null);
 
   // Selected Order for Detail / Status modal
   const [selectedOrder, setSelectedOrder] = useState(null);
@@ -34,6 +44,15 @@ export default function AdminOrdersPage() {
   const [courierName, setCourierName] = useState('Livraison à Domicile');
   const [orderNotes, setOrderNotes] = useState('');
 
+  useEffect(() => {
+    adminService
+      .getWorkers()
+      .then((res) => {
+        if (res.data?.data) setWorkers(res.data.data);
+      })
+      .catch(() => {});
+  }, []);
+
   const loadOrders = () => {
     setLoading(true);
     adminService.getOrders({
@@ -41,6 +60,7 @@ export default function AdminOrdersPage() {
       limit: 15,
       search,
       status: statusFilter,
+      assigned_to_me: assignedToMe ? 'true' : undefined,
     })
       .then((res) => {
         if (res.data && res.data.data) {
@@ -54,7 +74,7 @@ export default function AdminOrdersPage() {
 
   useEffect(() => {
     loadOrders();
-  }, [search, statusFilter, currentPage]);
+  }, [search, statusFilter, assignedToMe, currentPage]);
 
   const handleOpenDetail = async (orderId) => {
     try {
@@ -111,6 +131,85 @@ export default function AdminOrdersPage() {
     window.print();
   };
 
+  const handleAssignWorker = async (orderId, workerIdVal) => {
+    setAssignLoadingId(orderId);
+    try {
+      await adminService.assignOrder(orderId, {
+        worker_id: workerIdVal ? parseInt(workerIdVal, 10) : null,
+      });
+      loadOrders();
+      if (selectedOrder && selectedOrder.id === orderId) {
+        const res = await adminService.getOrder(orderId);
+        if (res.data?.order) setSelectedOrder(res.data.order);
+      }
+    } catch (err) {
+      alert(err.response?.data?.message || 'Erreur lors de l’affectation.');
+    } finally {
+      setAssignLoadingId(null);
+    }
+  };
+
+  const toggleSelectOrder = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === orders.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(orders.map((o) => o.id));
+    }
+  };
+
+  const selectedOrders = orders.filter((o) => selectedIds.includes(o.id));
+
+  const handleExportManifestCsv = () => {
+    const targetOrders = selectedOrders.length > 0 ? selectedOrders : orders;
+    if (targetOrders.length === 0) return;
+
+    const escapeCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+    const headers = [
+      'Reference',
+      'Client',
+      'Telephone',
+      'CodeWilaya',
+      'Wilaya',
+      'Commune',
+      'Adresse',
+      'ModeLivraison',
+      'StopDesk',
+      'Produits',
+      'MontantCOD_DA',
+      'Statut',
+    ];
+    const rows = targetOrders.map((o) => [
+      o.order_reference,
+      o.full_name,
+      o.phone,
+      o.wilaya_code || '',
+      o.wilaya_name || '',
+      o.commune,
+      o.address,
+      o.delivery_type === 'stop_desk' ? 'Stop-Desk' : 'Domicile',
+      o.delivery_type === 'stop_desk' ? 'OUI' : 'NON',
+      o.items_summary || `${o.items_count} article(s)`,
+      parseFloat(o.total_amount),
+      o.status,
+    ]);
+
+    const csvContent =
+      '\uFEFF' + [headers.map(escapeCsv).join(';'), ...rows.map((r) => r.map(escapeCsv).join(';'))].join('\n');
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `biyodo-manifeste-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const statusColors = {
     pending: 'bg-amber-100 text-amber-800 border-amber-200',
     confirmed: 'bg-blue-100 text-blue-800 border-blue-200',
@@ -131,6 +230,7 @@ export default function AdminOrdersPage() {
 
   return (
     <div className="space-y-6">
+      <div className={labelsModalOpen ? 'space-y-6 print:hidden' : 'space-y-6'}>
       {/* Title */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
@@ -138,8 +238,33 @@ export default function AdminOrdersPage() {
             Gestion des Commandes Clients
           </h2>
           <p className="text-xs text-[#6f6877]">
-            Validez les commandes, déclenchez la déduction des stocks et gérez l'expédition dans les 58 wilayas.
+            Validez les commandes, affectez-les à l’équipe, exportez les manifestes et imprimez les étiquettes.
           </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportManifestCsv}
+            disabled={orders.length === 0}
+            className="bg-white border border-[#E9A5BE] text-[#54243F] hover:bg-[#F5DCE5] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>
+              Manifeste CSV {selectedOrders.length > 0 ? `(${selectedOrders.length})` : ''}
+            </span>
+          </button>
+
+          {selectedOrders.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setLabelsModalOpen(true)}
+              className="bg-[#54243F] text-white hover:bg-[#431a32] px-3.5 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+            >
+              <Tag className="w-3.5 h-3.5" />
+              <span>Étiquettes Colis ({selectedOrders.length})</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -159,7 +284,19 @@ export default function AdminOrdersPage() {
           <Search className="w-4 h-4 text-[#54243F] absolute left-3.5 top-3" />
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+          <label className="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-[#F5DCE5] bg-[#FFF9F7] text-xs font-semibold text-[#54243F] cursor-pointer">
+            <input
+              type="checkbox"
+              checked={assignedToMe}
+              onChange={(e) => {
+                setAssignedToMe(e.target.checked);
+                setCurrentPage(1);
+              }}
+              className="rounded text-[#54243F]"
+            />
+            <span>Mes commandes assignées</span>
+          </label>
           <select
             value={statusFilter}
             onChange={(e) => {
@@ -194,10 +331,18 @@ export default function AdminOrdersPage() {
             <table className="w-full text-left text-xs">
               <thead className="bg-[#FFF9F7] text-[#54243F] uppercase tracking-wider text-[10px] font-bold border-b border-[#F5DCE5]">
                 <tr>
+                  <th className="p-4 w-8">
+                    <input
+                      type="checkbox"
+                      checked={orders.length > 0 && selectedIds.length === orders.length}
+                      onChange={toggleSelectAll}
+                      className="rounded text-[#54243F]"
+                    />
+                  </th>
                   <th className="p-4">Réf. Commande</th>
                   <th className="p-4">Client</th>
                   <th className="p-4">Destination</th>
-                  <th className="p-4">Articles</th>
+                  <th className="p-4">Assignée à</th>
                   <th className="p-4">Montant Total</th>
                   <th className="p-4">Stock Déduit ?</th>
                   <th className="p-4">Statut</th>
@@ -208,6 +353,14 @@ export default function AdminOrdersPage() {
               <tbody className="divide-y divide-[#F5DCE5]">
                 {orders.map((ord) => (
                   <tr key={ord.id} className="hover:bg-[#FFF9F7]/40 transition-colors">
+                    <td className="p-4">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(ord.id)}
+                        onChange={() => toggleSelectOrder(ord.id)}
+                        className="rounded text-[#54243F]"
+                      />
+                    </td>
                     <td className="p-4 font-mono font-bold text-[#54243F]">
                       {ord.order_reference}
                     </td>
@@ -218,11 +371,40 @@ export default function AdminOrdersPage() {
                       </a>
                     </td>
                     <td className="p-4">
-                      <p className="font-semibold text-[#343039]">{ord.wilaya_name}</p>
+                      <p className="font-semibold text-[#343039]">
+                        {ord.wilaya_name}
+                        <span
+                          className={`ml-1.5 text-[9px] px-1.5 py-0.5 rounded font-bold ${
+                            ord.delivery_type === 'stop_desk'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-pink-50 text-[#54243F]'
+                          }`}
+                        >
+                          {ord.delivery_type === 'stop_desk' ? 'Stop-Desk' : 'Domicile'}
+                        </span>
+                      </p>
                       <p className="text-[10px] text-[#6f6877]">{ord.commune}</p>
                     </td>
-                    <td className="p-4 font-bold text-[#54243F]">
-                      {ord.items_count} article(s)
+                    <td className="p-4">
+                      {workers.length > 0 ? (
+                        <select
+                          disabled={assignLoadingId === ord.id}
+                          value={ord.assigned_worker_id || ''}
+                          onChange={(e) => handleAssignWorker(ord.id, e.target.value)}
+                          className="text-[11px] px-2 py-1 border border-[#E9A5BE] rounded-lg bg-[#FFF9F7] text-[#54243F]"
+                        >
+                          <option value="">Non assignée</option>
+                          {workers.map((w) => (
+                            <option key={w.id} value={w.id}>
+                              {w.full_name}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-[11px] text-[#54243F] font-semibold">
+                          {ord.assigned_worker_name || '—'}
+                        </span>
+                      )}
                     </td>
                     <td className="p-4 font-bold text-sm text-[#54243F]">
                       {parseFloat(ord.total_amount).toLocaleString()} DA
@@ -461,6 +643,11 @@ export default function AdminOrdersPage() {
                     <tr key={item.id}>
                       <td className="p-3 font-semibold text-[#54243F]">
                         {item.product_name}
+                        {item.variant_label && (
+                          <span className="ml-1.5 text-[10px] bg-[#F5DCE5] px-2 py-0.5 rounded-full">
+                            {item.variant_label}
+                          </span>
+                        )}
                       </td>
                       <td className="p-3 text-[#6f6877] font-mono">
                         {item.sku || 'N/A'}
@@ -506,6 +693,82 @@ export default function AdminOrdersPage() {
                   {parseFloat(selectedOrder.total_amount).toLocaleString()} DA
                 </span>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      </div>
+
+      {/* Printable Shipping Labels Modal */}
+      {labelsModalOpen && selectedOrders.length > 0 && (
+        <div className="fixed inset-0 z-50 bg-[#343039]/70 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto print:static print:bg-white print:p-0">
+          <div className="bg-white rounded-3xl border border-[#F5DCE5] max-w-4xl w-full p-6 space-y-6 max-h-[90vh] overflow-y-auto print:border-none print:max-w-none print:max-h-none print:p-0">
+            <div className="flex items-center justify-between pb-3 border-b border-[#F5DCE5] print:hidden">
+              <h3 className="font-serif text-lg font-bold text-[#54243F]">
+                Étiquettes d’Expédition ({selectedOrders.length} colis)
+              </h3>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="bg-[#54243F] text-white px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Imprimer</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLabelsModalOpen(false)}
+                  className="p-1.5 rounded-full hover:bg-[#F5DCE5]"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 print:grid-cols-2">
+              {selectedOrders.map((ord) => (
+                <div
+                  key={ord.id}
+                  className="border-2 border-[#54243F] rounded-2xl p-4 space-y-2 text-xs bg-white break-inside-avoid"
+                >
+                  <div className="flex justify-between items-center border-b border-dashed border-[#E9A5BE] pb-2">
+                    <span className="font-serif font-bold text-sm text-[#54243F]">
+                      BIYODO COSMETICS
+                    </span>
+                    <span className="font-mono font-bold text-xs text-[#54243F]">
+                      #{ord.order_reference}
+                    </span>
+                  </div>
+                  <div className="flex justify-between items-start gap-2">
+                    <div>
+                      <p className="font-bold text-sm text-[#343039]">{ord.full_name}</p>
+                      <p className="font-mono font-bold text-[#54243F]">{ord.phone}</p>
+                    </div>
+                    <span className="px-2 py-1 rounded bg-[#54243F] text-white font-bold text-[10px] uppercase">
+                      {ord.delivery_type === 'stop_desk' ? 'STOP-DESK' : 'DOMICILE'}
+                    </span>
+                  </div>
+                  <div className="bg-[#FFF9F7] p-2 rounded-lg border border-[#F5DCE5]">
+                    <p className="font-bold text-[#54243F]">
+                      Wilaya {ord.wilaya_code || ''} — {ord.wilaya_name}
+                    </p>
+                    <p className="text-[#343039]">Commune : {ord.commune}</p>
+                    <p className="text-[#6f6877] text-[11px]">{ord.address}</p>
+                  </div>
+                  <p className="text-[11px] text-[#343039]">
+                    <strong>Contenu :</strong> {ord.items_summary || `${ord.items_count} article(s)`}
+                  </p>
+                  <div className="flex justify-between items-center pt-2 border-t border-dashed border-[#E9A5BE]">
+                    <span className="text-[11px] font-semibold text-[#6f6877]">
+                      Montant COD à encaisser :
+                    </span>
+                    <span className="text-base font-bold text-[#54243F]">
+                      {parseFloat(ord.total_amount).toLocaleString()} DA
+                    </span>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         </div>

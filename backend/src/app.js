@@ -18,6 +18,9 @@ const wilayaRoutes = require('./routes/wilayaRoutes');
 const couponRoutes = require('./routes/couponRoutes');
 const statisticsRoutes = require('./routes/statisticsRoutes');
 const workerRoutes = require('./routes/workerRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
+const reviewRoutes = require('./routes/reviewRoutes');
+const { ensureAllFeaturesSchema } = require('./config/ensureAllFeaturesSchema');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -74,6 +77,8 @@ app.use('/api/wilayas', wilayaRoutes);
 app.use('/api/coupons', couponRoutes);
 app.use('/api/admin/statistics', statisticsRoutes);
 app.use('/api/admin/workers', workerRoutes);
+app.use('/api/admin/notifications', notificationRoutes);
+app.use('/api/reviews', reviewRoutes);
 
 // Error Handling
 app.use(notFoundHandler);
@@ -81,6 +86,9 @@ app.use(errorHandler);
 
 // Start server only when run directly
 if (process.env.NODE_ENV !== 'test') {
+  ensureAllFeaturesSchema().catch((err) => {
+    console.error('Database schema/trigger init warning:', err.message);
+  });
   app.listen(PORT, () => {
     console.log(`\n======================================================`);
     console.log(`🚀 BIYODO Backend Server running on http://localhost:${PORT}`);

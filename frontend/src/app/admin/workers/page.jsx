@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Users, Plus, Edit, Trash2, X, AlertCircle, Shield, Check } from 'lucide-react';
+import { Users, Plus, Edit, Trash2, X, AlertCircle, Shield, Check, Activity } from 'lucide-react';
 import { adminService } from '../../../services/api';
 import { useLanguage } from '../../../context/LanguageContext';
 
@@ -11,6 +11,8 @@ export default function AdminWorkersPage() {
   const [roles, setRoles] = useState([]);
   const [permissions, setPermissions] = useState([]);
   const [rolePermissions, setRolePermissions] = useState([]);
+  const [activityLogs, setActivityLogs] = useState([]);
+  const [activeTab, setActiveTab] = useState('team');
   const [loading, setLoading] = useState(true);
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -32,8 +34,12 @@ export default function AdminWorkersPage() {
 
   const loadData = () => {
     setLoading(true);
-    Promise.all([adminService.getWorkers(), adminService.getWorkerMeta()])
-      .then(([workersRes, metaRes]) => {
+    Promise.all([
+      adminService.getWorkers(),
+      adminService.getWorkerMeta(),
+      adminService.getActivityLogs({ limit: 80 }).catch(() => ({ data: { data: [] } })),
+    ])
+      .then(([workersRes, metaRes, logsRes]) => {
         if (workersRes.data && workersRes.data.data) {
           setWorkers(workersRes.data.data);
         }
@@ -41,6 +47,9 @@ export default function AdminWorkersPage() {
           setRoles(metaRes.data.data.roles || []);
           setPermissions(metaRes.data.data.permissions || []);
           setRolePermissions(metaRes.data.data.rolePermissions || []);
+        }
+        if (logsRes.data && logsRes.data.data) {
+          setActivityLogs(logsRes.data.data);
         }
       })
       .catch((err) => console.error(err))
@@ -204,15 +213,78 @@ export default function AdminWorkersPage() {
           </p>
         </div>
 
-        <button
-          onClick={handleOpenAdd}
-          className="bg-[#54243F] hover:bg-[#431a32] text-white px-5 py-2.5 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center gap-2 shadow-md transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{t('admin.workers.createBtn')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-2xl border border-[#F5DCE5] bg-white p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('team')}
+              className={`px-4 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                activeTab === 'team' ? 'bg-[#54243F] text-white' : 'text-[#54243F] hover:bg-[#FFF9F7]'
+              }`}
+            >
+              Équipe ({workers.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('audit')}
+              className={`px-4 py-1.5 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors ${
+                activeTab === 'audit' ? 'bg-[#54243F] text-white' : 'text-[#54243F] hover:bg-[#FFF9F7]'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>Journal d’activité ({activityLogs.length})</span>
+            </button>
+          </div>
+
+          <button
+            onClick={handleOpenAdd}
+            className="bg-[#54243F] hover:bg-[#431a32] text-white px-5 py-2.5 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center gap-2 shadow-md transition-all"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('admin.workers.createBtn')}</span>
+          </button>
+        </div>
       </div>
 
+      {activeTab === 'audit' ? (
+        <div className="bg-white rounded-3xl border border-[#F5DCE5] card-shadow overflow-hidden">
+          {activityLogs.length === 0 ? (
+            <div className="p-12 text-center text-xs text-[#6f6877]">
+              Aucune action enregistrée dans le journal d’activité pour le moment.
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-start text-xs">
+                <thead className="bg-[#FFF9F7] text-[#54243F] uppercase tracking-wider text-[10px] font-bold border-b border-[#F5DCE5]">
+                  <tr>
+                    <th className="p-4 text-start">Acteur</th>
+                    <th className="p-4 text-start">Action</th>
+                    <th className="p-4 text-start">Détails</th>
+                    <th className="p-4 text-start">Date</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#F5DCE5]">
+                  {activityLogs.map((log) => (
+                    <tr key={log.id} className="hover:bg-[#FFF9F7]/40 transition-colors">
+                      <td className="p-4 font-bold text-[#54243F]">
+                        {log.actor_name}
+                        <span className="ml-2 text-[10px] uppercase px-2 py-0.5 rounded-full bg-[#F5DCE5] text-[#54243F]">
+                          {log.actor_type}
+                        </span>
+                      </td>
+                      <td className="p-4 font-mono text-[11px] text-[#343039]">{log.action}</td>
+                      <td className="p-4 text-[#343039]">{log.details || '-'}</td>
+                      <td className="p-4 text-[#6f6877] whitespace-nowrap">
+                        {log.created_at ? new Date(log.created_at).toLocaleString(dateLocale) : '-'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ) : (
       <div className="bg-white rounded-3xl border border-[#F5DCE5] card-shadow overflow-hidden">
         {loading ? (
           <div className="p-12 text-center text-xs text-[#54243F]">
@@ -304,6 +376,7 @@ export default function AdminWorkersPage() {
           </div>
         )}
       </div>
+      )}
 
       {/* Create / Edit Modal */}
       {isModalOpen && (

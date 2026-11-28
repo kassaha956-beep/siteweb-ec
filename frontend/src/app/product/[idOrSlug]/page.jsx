@@ -3,11 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ShoppingBag, ChevronRight, Star, Truck, ShieldCheck, RefreshCw, Heart, Plus, Minus, Check, ArrowLeft } from 'lucide-react';
+import { ShoppingBag, ChevronRight, Star, Truck, ShieldCheck, RefreshCw, Heart, Plus, Minus, Check, ArrowLeft, MessageCircle } from 'lucide-react';
 import SuggestedProductsSection from '../../../components/SuggestedProductsSection';
 import { useCart } from '../../../context/CartContext';
+import { useWishlist } from '../../../context/WishlistContext';
 import { useLanguage } from '../../../context/LanguageContext';
-import { productService } from '../../../services/api';
+import { productService, reviewService, resolveImageUrl } from '../../../services/api';
+import { buildWhatsAppUrl, buildProductWhatsAppMessage } from '../../../utils/whatsapp';
 
 export default function ProductDetailPage() {
   const { t } = useLanguage();
@@ -16,13 +18,29 @@ export default function ProductDetailPage() {
   const router = useRouter();
   const { idOrSlug } = params;
   const { addToCart } = useCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
 
   const [product, setProduct] = useState(null);
+  const [selectedVariant, setSelectedVariant] = useState(null);
   const [selectedImage, setSelectedImage] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [activeTab, setActiveTab] = useState('description');
   const [loading, setLoading] = useState(true);
   const [addedNotice, setAddedNotice] = useState(false);
+
+  // Verified Reviews state
+  const [reviews, setReviews] = useState([]);
+  const [reviewMeta, setReviewMeta] = useState({ avg_rating: 0, reviews_count: 0 });
+  const [reviewForm, setReviewForm] = useState({
+    order_reference: '',
+    phone: '',
+    reviewer_name: '',
+    skin_type: 'Peau normale',
+    rating: 5,
+    comment: '',
+  });
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
+  const [reviewFeedback, setReviewFeedback] = useState({ type: '', text: '' });
 
   useEffect(() => {
     if (!idOrSlug) return;
@@ -32,10 +50,24 @@ export default function ProductDetailPage() {
         if (res.data && res.data.data) {
           const prod = res.data.data;
           setProduct(prod);
+          if (Array.isArray(prod.variants) && prod.variants.length > 0) {
+            const firstInStock = prod.variants.find((v) => v.stock_quantity > 0) || prod.variants[0];
+            setSelectedVariant(firstInStock);
+          } else {
+            setSelectedVariant(null);
+          }
           const defaultImg = (prod.images && prod.images.length > 0)
             ? prod.images[0].image_url
-            : prod.primary_image || 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=800&q=80';
+            : prod.primary_image || '';
           setSelectedImage(defaultImg);
+
+          reviewService
+            .getProductReviews(prod.id)
+            .then((revRes) => {
+              if (revRes.data?.data) setReviews(revRes.data.data);
+              if (revRes.data?.meta) setReviewMeta(revRes.data.meta);
+            })
+            .catch(() => {});
         }
       })
       .catch((err) => console.error('Error loading product details', err))
@@ -66,21 +98,67 @@ export default function ProductDetailPage() {
     );
   }
 
-  const price = parseFloat(product.price);
-  const discountPrice = product.discount_price ? parseFloat(product.discount_price) : null;
+  const rawPrice = selectedVariant ? selectedVariant.price : product.price;
+  const rawDiscount = selectedVariant ? selectedVariant.discount_price : product.discount_price;
+  const price = parseFloat(rawPrice);
+  const discountPrice = rawDiscount ? parseFloat(rawDiscount) : null;
   const isDiscounted = discountPrice !== null && discountPrice > 0 && discountPrice < price;
   const effectivePrice = isDiscounted ? discountPrice : price;
   const discountPercent = isDiscounted ? Math.round(((price - discountPrice) / price) * 100) : null;
 
-  const isOutOfStock = product.stock_quantity <= 0;
-  const maxStock = product.stock_quantity;
+  const maxStock = selectedVariant ? selectedVariant.stock_quantity : product.stock_quantity;
+  const isOutOfStock = maxStock <= 0;
+  const wishlisted = isWishlisted(product.id);
+  const displayRating = Number(reviewMeta.avg_rating || product.avg_rating || 0);
+  const displayReviewsCount = Number(reviewMeta.reviews_count ?? product.reviews_count ?? 0);
 
   const handleAddToCart = () => {
     if (isOutOfStock) return;
-    addToCart(product, quantity);
+    addToCart(product, quantity, selectedVariant);
     setAddedNotice(true);
     setTimeout(() => setAddedNotice(false), 2500);
   };
+
+  const handleSubmitReview = async (e) => {
+    e.preventDefault();
+    setReviewFeedback({ type: '', text: '' });
+    setReviewSubmitting(true);
+    try {
+      const res = await reviewService.submitReview(product.id, reviewForm);
+      if (res.data?.success && res.data.data) {
+        const nextReviews = [res.data.data, ...reviews];
+        setReviews(nextReviews);
+        const avg = Number((nextReviews.reduce((s, r) => s + Number(r.rating), 0) / nextReviews.length).toFixed(1));
+        setReviewMeta({ avg_rating: avg, reviews_count: nextReviews.length });
+        setReviewForm({
+          order_reference: '',
+          phone: '',
+          reviewer_name: '',
+          skin_type: 'Peau normale',
+          rating: 5,
+          comment: '',
+        });
+        setReviewFeedback({ type: 'success', text: res.data.message });
+      }
+    } catch (err) {
+      setReviewFeedback({
+        type: 'error',
+        text: err.response?.data?.message || 'Impossible de publier votre avis.',
+      });
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
+
+  const whatsappHref = buildWhatsAppUrl(
+    buildProductWhatsAppMessage({
+      productName: product.name,
+      variantLabel: selectedVariant?.label,
+      price: effectivePrice,
+      quantity,
+      productUrl: typeof window !== 'undefined' ? window.location.href : '',
+    })
+  );
 
   return (
     <div className="py-10 bg-[#FFF9F7]">
@@ -109,7 +187,7 @@ export default function ProductDetailPage() {
             {/* Main preview */}
             <div className="relative aspect-square w-full rounded-3xl overflow-hidden bg-[#FFF9F7] border border-[#F5DCE5]">
               <img
-                src={selectedImage}
+                src={resolveImageUrl(selectedImage)}
                 alt={product.name}
                 className="w-full h-full object-cover object-center transition-all duration-300"
               />
@@ -133,7 +211,7 @@ export default function ProductDetailPage() {
                         : 'border-[#F5DCE5] hover:border-[#E9A5BE]'
                     }`}
                   >
-                    <img src={img.image_url} alt="" className="w-full h-full object-cover" />
+                    <img src={resolveImageUrl(img.image_url)} alt="" className="w-full h-full object-cover" />
                   </button>
                 ))}
               </div>
@@ -161,10 +239,25 @@ export default function ProductDetailPage() {
               {/* Rating */}
               <div className="flex items-center gap-1.5">
                 {[...Array(5)].map((_, i) => (
-                  <Star key={i} className="w-4 h-4 fill-[#E9A5BE] text-[#E9A5BE]" />
+                  <Star
+                    key={i}
+                    className={`w-4 h-4 ${
+                      displayReviewsCount === 0 || i < Math.round(displayRating)
+                        ? 'fill-[#E9A5BE] text-[#E9A5BE]'
+                        : 'text-gray-300'
+                    }`}
+                  />
                 ))}
-                <span className="text-xs font-semibold text-[#54243F] ml-1">4.9 / 5</span>
-                <span className="text-xs text-[#6f6877]">{t('product.reviews')}</span>
+                <span className="text-xs font-semibold text-[#54243F] ml-1">
+                  {displayReviewsCount > 0 ? `${displayRating} / 5` : '5.0 / 5'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('reviews')}
+                  className="text-xs text-[#6f6877] hover:text-[#54243F] underline"
+                >
+                  {displayReviewsCount > 0 ? `(${displayReviewsCount} avis vérifié(s))` : t('product.reviews')}
+                </button>
               </div>
 
               {/* Price */}
@@ -189,6 +282,37 @@ export default function ProductDetailPage() {
                 </p>
               )}
 
+              {/* Variants Selector */}
+              {Array.isArray(product.variants) && product.variants.length > 0 && (
+                <div className="space-y-2 pt-1">
+                  <span className="block text-xs font-semibold text-[#54243F]">
+                    Contenance / Variante : <strong className="text-[#54243F]">{selectedVariant?.label}</strong>
+                  </span>
+                  <div className="flex flex-wrap gap-2">
+                    {product.variants.map((v) => {
+                      const active = selectedVariant?.id === v.id;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedVariant(v);
+                            setQuantity(1);
+                          }}
+                          className={`px-3.5 py-2 rounded-xl text-xs font-bold border transition-all ${
+                            active
+                              ? 'bg-[#54243F] text-white border-[#54243F] shadow-sm'
+                              : 'bg-[#FFF9F7] text-[#54243F] border-[#E9A5BE] hover:bg-[#F5DCE5]'
+                          }`}
+                        >
+                          {v.label} — {parseFloat(v.discount_price || v.price).toLocaleString()} {currency}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* Stock Status Indicator */}
               <div className="pt-2">
                 {isOutOfStock ? (
@@ -199,14 +323,14 @@ export default function ProductDetailPage() {
                 ) : (
                   <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200">
                     <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping" />
-                    <span>{t('product.inStock', { count: product.stock_quantity })}</span>
+                    <span>{t('product.inStock', { count: maxStock })}</span>
                   </div>
                 )}
               </div>
 
               {/* Quantity selector & Add to cart CTA */}
               {!isOutOfStock && (
-                <div className="pt-4 space-y-4">
+                <div className="pt-4 space-y-3">
                   <div className="flex items-center gap-4">
                     <span className="text-xs font-semibold text-[#54243F]">{t('product.quantity')}</span>
                     <div className="flex items-center border-2 border-[#E9A5BE] rounded-2xl overflow-hidden bg-[#FFF9F7]">
@@ -230,13 +354,37 @@ export default function ProductDetailPage() {
                     </div>
                   </div>
 
-                  <button
-                    onClick={handleAddToCart}
-                    className="w-full bg-[#54243F] hover:bg-[#431a32] text-white py-4 rounded-2xl font-bold text-sm uppercase tracking-wider flex items-center justify-center gap-3 shadow-lg hover:shadow-xl transition-all active:scale-[0.99]"
+                  <div className="flex gap-3">
+                    <button
+                      onClick={handleAddToCart}
+                      className="flex-1 bg-[#54243F] hover:bg-[#431a32] text-white py-4 rounded-2xl font-bold text-sm uppercase tracking-wider flex items-center justify-center gap-3 shadow-lg hover:shadow-xl transition-all active:scale-[0.99]"
+                    >
+                      <ShoppingBag className="w-5 h-5" />
+                      <span>{t('product.addToCartWithPrice', { price: (effectivePrice * quantity).toLocaleString() })}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleWishlist(product)}
+                      className={`px-4 rounded-2xl border-2 transition-all flex items-center justify-center ${
+                        wishlisted
+                          ? 'bg-[#54243F] text-white border-[#54243F]'
+                          : 'bg-[#FFF9F7] text-[#54243F] border-[#E9A5BE] hover:bg-[#F5DCE5]'
+                      }`}
+                      aria-label={wishlisted ? t('wishlist.remove') : t('wishlist.addToWishlist')}
+                    >
+                      <Heart className={`w-5 h-5 ${wishlisted ? 'fill-current' : ''}`} />
+                    </button>
+                  </div>
+
+                  <a
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white py-3 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-sm transition-all"
                   >
-                    <ShoppingBag className="w-5 h-5" />
-                    <span>{t('product.addToCartWithPrice', { price: (effectivePrice * quantity).toLocaleString() })}</span>
-                  </button>
+                    <MessageCircle className="w-4 h-4" />
+                    <span>{t('whatsapp.orderBtn')}</span>
+                  </a>
 
                   {addedNotice && (
                     <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2 animate-in fade-in">
@@ -270,6 +418,7 @@ export default function ProductDetailPage() {
               { id: 'ingredients', label: t('product.tabs.ingredients') },
               { id: 'usage', label: t('product.tabs.usage') },
               { id: 'delivery', label: t('product.tabs.delivery') },
+              { id: 'reviews', label: `Avis Vérifiés (${displayReviewsCount})` },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -323,6 +472,129 @@ export default function ProductDetailPage() {
                     <li key={i}>{z}</li>
                   ))}
                 </ul>
+              </div>
+            )}
+
+            {activeTab === 'reviews' && (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 max-w-none">
+                <div className="lg:col-span-7 space-y-4">
+                  <h3 className="font-serif font-bold text-lg text-[#54243F]">
+                    Avis Clients Vérifiés ({displayReviewsCount})
+                  </h3>
+                  {reviews.length === 0 ? (
+                    <p className="text-xs text-[#6f6877] bg-[#FFF9F7] p-5 rounded-2xl border border-[#F5DCE5]">
+                      Aucun avis publié pour ce produit pour le moment. Soyez la première à partager votre expérience avec votre numéro de commande !
+                    </p>
+                  ) : (
+                    <div className="space-y-3">
+                      {reviews.map((rev) => (
+                        <div key={rev.id} className="p-4 rounded-2xl bg-[#FFF9F7] border border-[#F5DCE5] space-y-1.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-xs text-[#54243F]">{rev.reviewer_name}</span>
+                              {rev.skin_type && (
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white border border-[#E9A5BE] text-[#54243F]">
+                                  {rev.skin_type}
+                                </span>
+                              )}
+                              <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">
+                                ✓ Achat vérifié
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-0.5">
+                              {[...Array(5)].map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className={`w-3 h-3 ${i < rev.rating ? 'fill-[#E9A5BE] text-[#E9A5BE]' : 'text-gray-300'}`}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                          <p className="text-xs text-[#343039]">{rev.comment}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="lg:col-span-5">
+                  <form
+                    onSubmit={handleSubmitReview}
+                    className="bg-[#FFF9F7] p-5 rounded-3xl border border-[#F5DCE5] space-y-3 text-xs"
+                  >
+                    <h4 className="font-serif font-bold text-sm text-[#54243F]">
+                      Laisser un Avis Vérifié
+                    </h4>
+                    <p className="text-[11px] text-[#6f6877]">
+                      Vérification automatique via votre référence de commande (aucun compte requis).
+                    </p>
+                    {reviewFeedback.text && (
+                      <div
+                        className={`p-2.5 rounded-xl text-[11px] font-semibold ${
+                          reviewFeedback.type === 'success'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-red-50 text-red-700 border border-red-200'
+                        }`}
+                      >
+                        {reviewFeedback.text}
+                      </div>
+                    )}
+                    <input
+                      type="text"
+                      required
+                      placeholder="Référence commande (ex: BYD-2026...)"
+                      value={reviewForm.order_reference}
+                      onChange={(e) => setReviewForm({ ...reviewForm, order_reference: e.target.value })}
+                      className="w-full px-3 py-2 border border-[#E9A5BE] rounded-xl bg-white"
+                    />
+                    <input
+                      type="tel"
+                      required
+                      placeholder="Téléphone utilisé lors de la commande"
+                      value={reviewForm.phone}
+                      onChange={(e) => setReviewForm({ ...reviewForm, phone: e.target.value })}
+                      className="w-full px-3 py-2 border border-[#E9A5BE] rounded-xl bg-white"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <select
+                        value={reviewForm.skin_type}
+                        onChange={(e) => setReviewForm({ ...reviewForm, skin_type: e.target.value })}
+                        className="px-3 py-2 border border-[#E9A5BE] rounded-xl bg-white"
+                      >
+                        <option value="Peau normale">Peau normale</option>
+                        <option value="Peau sèche">Peau sèche</option>
+                        <option value="Peau mixte à grasse">Peau mixte à grasse</option>
+                        <option value="Peau sensible">Peau sensible</option>
+                      </select>
+                      <select
+                        value={reviewForm.rating}
+                        onChange={(e) => setReviewForm({ ...reviewForm, rating: parseInt(e.target.value, 10) })}
+                        className="px-3 py-2 border border-[#E9A5BE] rounded-xl bg-white"
+                      >
+                        <option value={5}>★★★★★ (5/5)</option>
+                        <option value={4}>★★★★☆ (4/5)</option>
+                        <option value={3}>★★★☆☆ (3/5)</option>
+                        <option value={2}>★★☆☆☆ (2/5)</option>
+                        <option value={1}>★☆☆☆☆ (1/5)</option>
+                      </select>
+                    </div>
+                    <textarea
+                      required
+                      rows={3}
+                      placeholder="Votre avis sur ce soin BIYODO..."
+                      value={reviewForm.comment}
+                      onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
+                      className="w-full px-3 py-2 border border-[#E9A5BE] rounded-xl bg-white"
+                    />
+                    <button
+                      type="submit"
+                      disabled={reviewSubmitting}
+                      className="w-full bg-[#54243F] hover:bg-[#431a32] text-white py-2.5 rounded-xl font-bold uppercase tracking-wider disabled:opacity-50"
+                    >
+                      {reviewSubmitting ? 'Validation...' : 'Publier mon avis'}
+                    </button>
+                  </form>
+                </div>
               </div>
             )}
           </div>

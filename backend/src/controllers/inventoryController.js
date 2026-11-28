@@ -1,5 +1,6 @@
 const { pool, withTransaction } = require('../config/db');
 const { inventoryAdjustSchema } = require('../validators');
+const { logActivity } = require('../services/auditService');
 
 // Admin: Get inventory status & alerts
 async function getInventory(req, res, next) {
@@ -183,7 +184,15 @@ async function adjustStock(req, res, next) {
         ]
       );
 
-      return { prevStock, newStock };
+      return { prevStock, newStock, productName: pRows[0].name };
+    });
+
+    await logActivity({
+      actor: req.admin,
+      action: 'stock_adjusted',
+      entity: 'product',
+      entityId: validated.product_id,
+      details: `${result.productName} (${result.prevStock} -> ${result.newStock}) — ${validated.reason}`,
     });
 
     return res.json({

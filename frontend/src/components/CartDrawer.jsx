@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, Sparkles } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
-import { productService } from '../services/api';
+import { productService, resolveImageUrl } from '../services/api';
 
 export default function CartDrawer() {
   const {
@@ -93,13 +93,15 @@ export default function CartDrawer() {
                 </button>
               </div>
             ) : (
-              cartItems.map((item) => (
+              cartItems.map((item) => {
+                const key = item.cartKey || `${item.id}`;
+                return (
                 <div
-                  key={item.id}
+                  key={key}
                   className="flex gap-4 p-3 bg-white rounded-2xl border border-[#F5DCE5] shadow-sm items-center"
                 >
                   <img
-                    src={item.image_url || 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=200&q=80'}
+                    src={resolveImageUrl(item.image_url)}
                     alt={item.name}
                     className="w-16 h-16 object-cover rounded-xl bg-[#FFF9F7]"
                   />
@@ -107,6 +109,9 @@ export default function CartDrawer() {
                     <h4 className="font-serif text-xs font-bold text-[#54243F] truncate">
                       {item.name}
                     </h4>
+                    {item.variant_label && (
+                      <p className="text-[10px] font-semibold text-[#E9A5BE]">{item.variant_label}</p>
+                    )}
                     <p className="text-xs font-bold text-[#54243F] mt-0.5">
                       {item.price.toLocaleString()} {currency}
                     </p>
@@ -115,7 +120,7 @@ export default function CartDrawer() {
                     <div className="flex items-center gap-2 mt-2">
                       <div className="flex items-center border border-[#E9A5BE] rounded-lg overflow-hidden bg-[#FFF9F7]">
                         <button
-                          onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                          onClick={() => updateQuantity(key, item.quantity - 1)}
                           className="px-2 py-0.5 text-[#54243F] hover:bg-[#F5DCE5]"
                           aria-label={t('common.decrease')}
                         >
@@ -125,7 +130,7 @@ export default function CartDrawer() {
                           {item.quantity}
                         </span>
                         <button
-                          onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                          onClick={() => updateQuantity(key, item.quantity + 1)}
                           className="px-2 py-0.5 text-[#54243F] hover:bg-[#F5DCE5]"
                           aria-label={t('common.increase')}
                         >
@@ -134,7 +139,7 @@ export default function CartDrawer() {
                       </div>
 
                       <button
-                        onClick={() => removeFromCart(item.id)}
+                        onClick={() => removeFromCart(key)}
                         className="text-gray-400 hover:text-red-500 p-1"
                         aria-label={t('common.delete')}
                       >
@@ -149,7 +154,8 @@ export default function CartDrawer() {
                     </span>
                   </div>
                 </div>
-              ))
+                );
+              })
             )}
 
             {cartItems.length > 0 && suggestions.length > 0 && (

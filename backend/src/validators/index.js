@@ -5,6 +5,16 @@ const adminLoginSchema = z.object({
   password: z.string().min(6, 'Le mot de passe doit contenir au moins 6 caractères'),
 });
 
+const variantSchema = z.object({
+  id: z.coerce.number().int().positive().optional(),
+  label: z.string().trim().min(1, 'Libellé de variante requis').max(100),
+  sku: z.string().optional().nullable(),
+  price: z.coerce.number().positive('Le prix de la variante doit être > 0'),
+  discount_price: z.coerce.number().positive('Le prix remisé doit être positif').nullable().optional(),
+  stock_quantity: z.coerce.number().int().min(0, 'Le stock ne peut pas être négatif').default(0),
+  is_active: z.coerce.boolean().default(true),
+});
+
 const productSchema = z.object({
   category_id: z.coerce.number().int().positive('La catégorie est obligatoire'),
   name: z.string().min(2, 'Le nom du produit est trop court').max(200),
@@ -17,7 +27,10 @@ const productSchema = z.object({
   sku: z.string().optional().nullable(),
   is_active: z.coerce.boolean().default(true),
   is_featured: z.coerce.boolean().default(false),
-  images: z.array(z.string().url()).optional(),
+  images: z
+    .array(z.string().trim().refine((v) => v.startsWith('/') || /^https?:\/\//i.test(v), 'URL image invalide'))
+    .optional(),
+  variants: z.array(variantSchema).optional(),
 });
 
 const categorySchema = z.object({
@@ -32,6 +45,7 @@ const orderCreateSchema = z.object({
   full_name: z.string().min(2, 'Le nom complet est obligatoire').max(150),
   phone: z.string().min(8, 'Numéro de téléphone invalide').max(30),
   wilaya_id: z.coerce.number().int().positive('La wilaya de livraison est obligatoire'),
+  delivery_type: z.enum(['home', 'stop_desk']).optional().default('home'),
   commune: z.string().min(2, 'La commune est obligatoire').max(120),
   address: z.string().min(5, 'L\'adresse exacte est obligatoire'),
   order_notes: z.string().max(500).optional().nullable(),
@@ -39,6 +53,7 @@ const orderCreateSchema = z.object({
   items: z.array(
     z.object({
       product_id: z.coerce.number().int().positive(),
+      variant_id: z.coerce.number().int().positive().nullable().optional(),
       quantity: z.coerce.number().int().positive('La quantité doit être supérieure à 0'),
     })
   ).min(1, 'Votre panier est vide'),
@@ -62,9 +77,24 @@ const inventoryAdjustSchema = z.object({
 });
 
 const wilayaUpdateSchema = z.object({
-  delivery_fee: z.coerce.number().min(0, 'Le tarif de livraison ne peut être négatif'),
+  delivery_fee: z.coerce.number().min(0, 'Le tarif domicile ne peut être négatif'),
+  stop_desk_fee: z.coerce.number().min(0, 'Le tarif stop-desk ne peut être négatif').optional(),
   estimated_delivery_days: z.string().min(2, 'Délai de livraison requis'),
   is_active: z.coerce.boolean(),
+});
+
+const reviewCreateSchema = z.object({
+  order_reference: z.string().trim().min(4, 'Référence de commande invalide').max(40),
+  phone: z.string().trim().min(8, 'Numéro de téléphone invalide').max(30),
+  reviewer_name: z.string().trim().min(2).max(120).optional(),
+  skin_type: z.string().trim().max(60).optional().nullable(),
+  rating: z.coerce.number().int().min(1).max(5),
+  comment: z.string().trim().min(5, 'Votre avis doit contenir au moins 5 caractères').max(1000),
+});
+
+const orderAssignSchema = z.object({
+  worker_id: z.coerce.number().int().positive().nullable(),
+  notes: z.string().trim().max(255).optional().nullable(),
 });
 
 const workerCreateSchema = z.object({
@@ -99,4 +129,6 @@ module.exports = {
   wilayaUpdateSchema,
   workerCreateSchema,
   workerUpdateSchema,
+  reviewCreateSchema,
+  orderAssignSchema,
 };

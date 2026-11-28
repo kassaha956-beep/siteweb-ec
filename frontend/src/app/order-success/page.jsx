@@ -3,9 +3,10 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { CheckCircle2, Copy, Check, Package, PhoneCall, ArrowRight, Home } from 'lucide-react';
+import { CheckCircle2, Copy, Check, Package, PhoneCall, ArrowRight, Home, MessageCircle } from 'lucide-react';
 import SuggestedProductsSection from '../../components/SuggestedProductsSection';
 import { useLanguage } from '../../context/LanguageContext';
+import { buildWhatsAppUrl, buildOrderWhatsAppMessage } from '../../utils/whatsapp';
 
 function OrderSuccessContent() {
   const { t } = useLanguage();
@@ -15,6 +16,7 @@ function OrderSuccessContent() {
   const [copied, setCopied] = useState(false);
   const [purchasedIds, setPurchasedIds] = useState([]);
   const [initialSuggestions, setInitialSuggestions] = useState(null);
+  const [lastOrder, setLastOrder] = useState(null);
 
   useEffect(() => {
     let resolvedIds = itemsParam
@@ -45,6 +47,10 @@ function OrderSuccessContent() {
         if (Array.isArray(parsed) && parsed.length > 0) {
           setInitialSuggestions(parsed);
         }
+      }
+      const orderRaw = sessionStorage.getItem('biyodo_last_order');
+      if (orderRaw) {
+        setLastOrder(JSON.parse(orderRaw));
       }
     } catch (e) {
       console.error('Failed to read cached suggestions', e);
@@ -128,7 +134,18 @@ function OrderSuccessContent() {
         </div>
 
         {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2 flex-wrap">
+          <a
+            href={buildWhatsAppUrl(
+              buildOrderWhatsAppMessage(lastOrder || { order_reference: orderRef, full_name: 'Client', phone: '-', wilaya: 'Algérie', delivery_type: 'home', total_amount: 0 })
+            )}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="w-full sm:w-auto bg-emerald-600 hover:bg-emerald-700 text-white px-7 py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-all"
+          >
+            <MessageCircle className="w-4 h-4" />
+            <span>{t('whatsapp.confirmBtn')}</span>
+          </a>
           <Link
             href={`/track?ref=${encodeURIComponent(orderRef)}`}
             className="w-full sm:w-auto bg-[#54243F] hover:bg-[#431a32] text-white px-8 py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-all"

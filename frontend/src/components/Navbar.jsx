@@ -3,8 +3,9 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ShoppingBag, Search, Menu, X, ChevronDown, PackageCheck } from 'lucide-react';
+import { ShoppingBag, Search, Menu, X, ChevronDown, PackageCheck, Heart, Sparkles } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useLanguage } from '../context/LanguageContext';
 import { categoryService } from '../services/api';
 import LanguageSwitcher from './LanguageSwitcher';
@@ -13,6 +14,7 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const { cartCount, setIsCartOpen } = useCart();
+  const { wishlistCount } = useWishlist();
   const { t } = useLanguage();
   const [categories, setCategories] = useState([]);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -42,6 +44,7 @@ export default function Navbar() {
   const navLinks = [
     { label: t('nav.home'), href: '/' },
     { label: t('nav.shop'), href: '/shop', hasDropdown: true },
+    { label: t('nav.quiz'), href: '/quiz', icon: Sparkles },
     { label: t('nav.trackOrder'), href: '/track', icon: PackageCheck },
     { label: t('nav.about'), href: '/about' },
     { label: t('nav.faq'), href: '/faq' },
@@ -163,6 +166,19 @@ export default function Navbar() {
             >
               <Search className="w-5 h-5" />
             </button>
+
+            <Link
+              href="/wishlist"
+              className="relative p-2.5 text-[#54243F] hover:bg-[#F5DCE5] rounded-full transition-colors group"
+              aria-label={t('nav.wishlistAria')}
+            >
+              <Heart className="w-5 h-5 group-hover:scale-105 transition-transform" />
+              {wishlistCount > 0 && (
+                <span className="absolute top-1 right-1 bg-[#E9A5BE] text-[#54243F] text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center border-2 border-[#FFF9F7]">
+                  {wishlistCount}
+                </span>
+              )}
+            </Link>
 
             <button
               onClick={() => setIsCartOpen(true)}

@@ -13,6 +13,7 @@ export default function AdminWilayasPage() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [currentWilaya, setCurrentWilaya] = useState(null);
   const [deliveryFee, setDeliveryFee] = useState('');
+  const [stopDeskFee, setStopDeskFee] = useState('');
   const [estimatedDays, setEstimatedDays] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -37,6 +38,7 @@ export default function AdminWilayasPage() {
   const handleOpenEdit = (w) => {
     setCurrentWilaya(w);
     setDeliveryFee(w.delivery_fee);
+    setStopDeskFee(w.stop_desk_fee ?? Math.max(200, parseFloat(w.delivery_fee) - 200));
     setEstimatedDays(w.estimated_delivery_days || '2-4 jours');
     setIsActive(w.is_active === 1);
     setMessage('');
@@ -51,6 +53,7 @@ export default function AdminWilayasPage() {
     try {
       await adminService.updateWilaya(currentWilaya.id, {
         delivery_fee: parseFloat(deliveryFee),
+        stop_desk_fee: parseFloat(stopDeskFee || 0),
         estimated_delivery_days: estimatedDays,
         is_active: isActive,
       });
@@ -113,7 +116,8 @@ export default function AdminWilayasPage() {
                   <th className="p-4">Code</th>
                   <th className="p-4">Nom de la Wilaya</th>
                   <th className="p-4">Nom en Arabe</th>
-                  <th className="p-4">Frais de Livraison (DA)</th>
+                  <th className="p-4">Domicile (DA)</th>
+                  <th className="p-4">Stop-Desk (DA)</th>
                   <th className="p-4">Délai Estimé</th>
                   <th className="p-4">Statut</th>
                   <th className="p-4 text-right">Action</th>
@@ -133,6 +137,9 @@ export default function AdminWilayasPage() {
                     </td>
                     <td className="p-4 font-bold text-sm text-[#54243F]">
                       {parseFloat(w.delivery_fee).toLocaleString()} DA
+                    </td>
+                    <td className="p-4 font-bold text-sm text-emerald-700">
+                      {parseFloat(w.stop_desk_fee ?? w.delivery_fee).toLocaleString()} DA
                     </td>
                     <td className="p-4 text-[#6f6877]">
                       {w.estimated_delivery_days || '2-4 jours'}
@@ -199,6 +206,21 @@ export default function AdminWilayasPage() {
                   value={deliveryFee}
                   onChange={(e) => setDeliveryFee(e.target.value)}
                   className="w-full px-3.5 py-2.5 border border-[#E9A5BE] rounded-xl bg-white text-base font-bold text-[#54243F]"
+                />
+              </div>
+
+              <div>
+                <label className="block font-bold text-[#54243F] mb-1">
+                  Tarif Stop-Desk / Bureau (DA) *
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="50"
+                  required
+                  value={stopDeskFee}
+                  onChange={(e) => setStopDeskFee(e.target.value)}
+                  className="w-full px-3.5 py-2.5 border border-[#E9A5BE] rounded-xl bg-white text-base font-bold text-emerald-700"
                 />
               </div>
 

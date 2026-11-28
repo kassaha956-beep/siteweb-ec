@@ -1,7 +1,9 @@
 const crypto = require('crypto');
 const { pool, withTransaction } = require('../config/db');
-const { orderCreateSchema } = require('../validators');
+const { ensureAllFeaturesSchema } = require('../config/ensureAllFeaturesSchema');
+const { orderCreateSchema, orderAssignSchema } = require('../validators');
 const { getSuggestedProducts } = require('../services/recommendationService');
+const { logActivity } = require('../services/auditService');
 
 function generateOrderReference() {
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -12,11 +14,13 @@ function generateOrderReference() {
 // Customer: Place order without account
 async function createOrder(req, res, next) {
   try {
+    await ensureAllFeaturesSchema();
     const validated = orderCreateSchema.parse(req.body);
+    const deliveryType = validated.delivery_type === 'stop_desk' ? 'stop_desk' : 'home';
 
     // 1. Fetch Wilaya to get authoritative delivery fee
     const [wilayaRows] = await pool.query(
-      'SELECT id, name, delivery_fee, is_active FROM wilayas WHERE id = ?',
+      'SELECT id, name, delivery_fee, stop_desk_fee, is_active FROM wilayas WHERE id = ?',
       [validated.wilaya_id]
     );
 
@@ -28,9 +32,12 @@ async function createOrder(req, res, next) {
     }
 
     const wilaya = wilayaRows[0];
-    const deliveryFee = parseFloat(wilaya.delivery_fee);
+    const deliveryFee =
+      deliveryType === 'stop_desk'
+        ? parseFloat(wilaya.stop_desk_fee ?? wilaya.delivery_fee)
+        : parseFloat(wilaya.delivery_fee);
 
-    // 2. Fetch and validate all products & calculate subtotal on backend
+    // 2. Fetch and validate all products & optional variants
     const productIds = validated.items.map(item => item.product_id);
     const [dbProducts] = await pool.query(
       `SELECT id, name, price, discount_price, cost_price, stock_quantity, is_active 
@@ -42,6 +49,18 @@ async function createOrder(req, res, next) {
     const productMap = new Map();
     for (const prod of dbProducts) {
       productMap.set(prod.id, prod);
+    }
+
+    const variantIds = validated.items.map((item) => item.variant_id).filter(Boolean);
+    const variantMap = new Map();
+    if (variantIds.length > 0) {
+      const [dbVariants] = await pool.query(
+        'SELECT id, product_id, label, price, discount_price, stock_quantity, is_active FROM product_variants WHERE id IN (?)',
+        [variantIds]
+      );
+      for (const v of dbVariants) {
+        variantMap.set(v.id, v);
+      }
     }
 
     let calculatedSubtotal = 0;
@@ -56,16 +75,33 @@ async function createOrder(req, res, next) {
         });
       }
 
-      if (dbProd.stock_quantity < item.quantity) {
+      let variant = null;
+      if (item.variant_id) {
+        variant = variantMap.get(item.variant_id);
+        if (!variant || variant.product_id !== dbProd.id || !variant.is_active) {
+          return res.status(400).json({
+            success: false,
+            message: `La variante sélectionnée pour "${dbProd.name}" n'est plus disponible.`,
+          });
+        }
+        if (variant.stock_quantity < item.quantity) {
+          return res.status(400).json({
+            success: false,
+            message: `Stock insuffisant pour "${dbProd.name} (${variant.label})". Quantité disponible: ${variant.stock_quantity}.`,
+          });
+        }
+      } else if (dbProd.stock_quantity < item.quantity) {
         return res.status(400).json({
           success: false,
           message: `Stock insuffisant pour "${dbProd.name}". Quantité disponible: ${dbProd.stock_quantity}.`,
         });
       }
 
-      const effectivePrice = dbProd.discount_price !== null && parseFloat(dbProd.discount_price) > 0
-        ? parseFloat(dbProd.discount_price)
-        : parseFloat(dbProd.price);
+      const basePrice = variant ? variant.price : dbProd.price;
+      const baseDiscount = variant ? variant.discount_price : dbProd.discount_price;
+      const effectivePrice = baseDiscount !== null && parseFloat(baseDiscount) > 0
+        ? parseFloat(baseDiscount)
+        : parseFloat(basePrice);
 
       const costPrice = parseFloat(dbProd.cost_price || 0);
       const itemTotal = effectivePrice * item.quantity;
@@ -73,7 +109,9 @@ async function createOrder(req, res, next) {
 
       validatedItems.push({
         product_id: dbProd.id,
+        variant_id: variant ? variant.id : null,
         product_name: dbProd.name,
+        variant_label: variant ? variant.label : null,
         unit_price: effectivePrice,
         cost_price: costPrice,
         quantity: item.quantity,
@@ -134,12 +172,13 @@ async function createOrder(req, res, next) {
       // Insert Order
       const [oRes] = await conn.query(
         `INSERT INTO orders 
-         (order_reference, customer_id, wilaya_id, full_name, phone, commune, address, order_notes, status, subtotal, discount_amount, delivery_fee, total_amount, coupon_id, stock_deducted)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, 0)`,
+         (order_reference, customer_id, wilaya_id, delivery_type, full_name, phone, commune, address, order_notes, status, subtotal, discount_amount, delivery_fee, total_amount, coupon_id, stock_deducted)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, 0)`,
         [
           orderRef,
           customerId,
           validated.wilaya_id,
+          deliveryType,
           validated.full_name,
           validated.phone,
           validated.commune,
@@ -158,12 +197,14 @@ async function createOrder(req, res, next) {
       for (const item of validatedItems) {
         await conn.query(
           `INSERT INTO order_items 
-           (order_id, product_id, product_name, unit_price, cost_price, quantity, total_price)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+           (order_id, product_id, variant_id, product_name, variant_label, unit_price, cost_price, quantity, total_price)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
             newOrderId,
             item.product_id,
+            item.variant_id,
             item.product_name,
+            item.variant_label,
             item.unit_price,
             item.cost_price,
             item.quantity,
@@ -174,8 +215,14 @@ async function createOrder(req, res, next) {
 
       // Insert Delivery record
       await conn.query(
-        'INSERT INTO deliveries (order_id, wilaya_id, courier_name, status) VALUES (?, ?, ?, ?)',
-        [newOrderId, validated.wilaya_id, 'Livraison à Domicile', 'preparing']
+        'INSERT INTO deliveries (order_id, wilaya_id, delivery_type, courier_name, status) VALUES (?, ?, ?, ?, ?)',
+        [
+          newOrderId,
+          validated.wilaya_id,
+          deliveryType,
+          deliveryType === 'stop_desk' ? 'Livraison Stop-Desk (Bureau)' : 'Livraison à Domicile',
+          'preparing',
+        ]
       );
 
       // Insert Payment record
@@ -215,6 +262,7 @@ async function createOrder(req, res, next) {
         full_name: validated.full_name,
         phone: validated.phone,
         wilaya: wilaya.name,
+        delivery_type: deliveryType,
         commune: validated.commune,
         address: validated.address,
         subtotal: calculatedSubtotal,
@@ -301,6 +349,7 @@ async function trackOrder(req, res, next) {
 // Admin: List all orders with filters
 async function getAdminOrders(req, res, next) {
   try {
+    await ensureAllFeaturesSchema();
     const {
       page = 1,
       limit = 15,
@@ -309,6 +358,8 @@ async function getAdminOrders(req, res, next) {
       wilaya_id,
       date_from,
       date_to,
+      assigned_to_me,
+      assigned_worker_id,
     } = req.query;
 
     const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
@@ -347,10 +398,23 @@ async function getAdminOrders(req, res, next) {
       countParams.push(`${date_to} 23:59:59`);
     }
 
+    if (assigned_to_me === 'true' && req.admin?.userType === 'worker') {
+      whereClauses.push('oa.worker_id = ?');
+      params.push(req.admin.id);
+      countParams.push(req.admin.id);
+    } else if (assigned_worker_id) {
+      whereClauses.push('oa.worker_id = ?');
+      params.push(parseInt(assigned_worker_id, 10));
+      countParams.push(parseInt(assigned_worker_id, 10));
+    }
+
     const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
     const [countRows] = await pool.query(
-      `SELECT COUNT(o.id) as total FROM orders o ${whereSql}`,
+      `SELECT COUNT(DISTINCT o.id) as total
+       FROM orders o
+       LEFT JOIN order_assignments oa ON o.id = oa.order_id
+       ${whereSql}`,
       countParams
     );
     const total = countRows[0].total;
@@ -358,15 +422,24 @@ async function getAdminOrders(req, res, next) {
     const query = `
       SELECT 
         o.*,
-        w.name as wilaya_name,
-        d.status as delivery_status,
-        d.tracking_number,
-        p.payment_status,
-        COUNT(oi.id) as items_count
+        MAX(w.name) as wilaya_name,
+        MAX(w.code) as wilaya_code,
+        MAX(d.status) as delivery_status,
+        MAX(d.tracking_number) as tracking_number,
+        MAX(p.payment_status) as payment_status,
+        MAX(oa.worker_id) as assigned_worker_id,
+        MAX(aw.full_name) as assigned_worker_name,
+        COUNT(oi.id) as items_count,
+        GROUP_CONCAT(
+          CONCAT(oi.quantity, 'x ', oi.product_name, IF(oi.variant_label IS NOT NULL, CONCAT(' (', oi.variant_label, ')'), ''))
+          SEPARATOR ', '
+        ) as items_summary
       FROM orders o
       LEFT JOIN wilayas w ON o.wilaya_id = w.id
       LEFT JOIN deliveries d ON o.id = d.order_id
       LEFT JOIN payments p ON o.id = p.order_id
+      LEFT JOIN order_assignments oa ON o.id = oa.order_id
+      LEFT JOIN workers aw ON oa.worker_id = aw.id
       LEFT JOIN order_items oi ON o.id = oi.order_id
       ${whereSql}
       GROUP BY o.id
@@ -410,12 +483,18 @@ async function getAdminOrder(req, res, next) {
         d.courier_name,
         d.delivered_at,
         p.payment_status,
-        p.payment_method
+        p.payment_method,
+        oa.worker_id as assigned_worker_id,
+        aw.full_name as assigned_worker_name,
+        oa.notes as assignment_notes,
+        oa.assigned_at
        FROM orders o
        LEFT JOIN wilayas w ON o.wilaya_id = w.id
        LEFT JOIN coupons c ON o.coupon_id = c.id
        LEFT JOIN deliveries d ON o.id = d.order_id
        LEFT JOIN payments p ON o.id = p.order_id
+       LEFT JOIN order_assignments oa ON o.id = oa.order_id
+       LEFT JOIN workers aw ON oa.worker_id = aw.id
        WHERE o.id = ?`,
       [id]
     );
@@ -470,7 +549,7 @@ async function updateOrderStatus(req, res, next) {
 
     // Fetch order items to manage inventory
     const [items] = await pool.query(
-      'SELECT product_id, product_name, quantity FROM order_items WHERE order_id = ?',
+      'SELECT product_id, variant_id, product_name, variant_label, quantity FROM order_items WHERE order_id = ?',
       [id]
     );
 
@@ -480,19 +559,32 @@ async function updateOrderStatus(req, res, next) {
       const needsDeduction = ['confirmed', 'processing', 'shipped', 'delivered'].includes(status) && !isCurrentlyStockDeducted;
       
       if (needsDeduction) {
-        // Validate stock for all products first
+        // Validate stock for all products/variants first
         for (const item of items) {
-          const [p] = await conn.query('SELECT stock_quantity, name FROM products WHERE id = ? FOR UPDATE', [item.product_id]);
-          if (p.length === 0 || p[0].stock_quantity < item.quantity) {
-            throw new Error(`Stock insuffisant pour le produit "${item.product_name}". Stock actuel: ${p.length ? p[0].stock_quantity : 0}`);
+          if (item.variant_id) {
+            const [vRows] = await conn.query('SELECT stock_quantity, label FROM product_variants WHERE id = ? FOR UPDATE', [item.variant_id]);
+            if (vRows.length === 0 || vRows[0].stock_quantity < item.quantity) {
+              throw new Error(`Stock insuffisant pour "${item.product_name} (${item.variant_label || vRows[0]?.label || ''})". Stock actuel: ${vRows.length ? vRows[0].stock_quantity : 0}`);
+            }
+          } else {
+            const [p] = await conn.query('SELECT stock_quantity, name FROM products WHERE id = ? FOR UPDATE', [item.product_id]);
+            if (p.length === 0 || p[0].stock_quantity < item.quantity) {
+              throw new Error(`Stock insuffisant pour le produit "${item.product_name}". Stock actuel: ${p.length ? p[0].stock_quantity : 0}`);
+            }
           }
         }
 
         // Deduct stock exactly once and record movement
         for (const item of items) {
-          const [p] = await conn.query('SELECT stock_quantity FROM products WHERE id = ?', [item.product_id]);
+          if (item.variant_id) {
+            await conn.query(
+              'UPDATE product_variants SET stock_quantity = GREATEST(0, stock_quantity - ?) WHERE id = ?',
+              [item.quantity, item.variant_id]
+            );
+          }
+          const [p] = await conn.query('SELECT stock_quantity FROM products WHERE id = ? FOR UPDATE', [item.product_id]);
           const prevStock = p[0].stock_quantity;
-          const newStock = prevStock - item.quantity;
+          const newStock = Math.max(0, prevStock - item.quantity);
 
           await conn.query('UPDATE products SET stock_quantity = ? WHERE id = ?', [newStock, item.product_id]);
 
@@ -505,7 +597,7 @@ async function updateOrderStatus(req, res, next) {
               item.quantity,
               prevStock,
               newStock,
-              `Déduction stock pour confirmation de commande #${currentOrder.order_reference}`,
+              `Déduction stock pour confirmation de commande #${currentOrder.order_reference}${item.variant_label ? ` (${item.variant_label})` : ''}`,
             ]
           );
         }
@@ -519,6 +611,12 @@ async function updateOrderStatus(req, res, next) {
 
       if (needsRestoration) {
         for (const item of items) {
+          if (item.variant_id) {
+            await conn.query(
+              'UPDATE product_variants SET stock_quantity = stock_quantity + ? WHERE id = ?',
+              [item.quantity, item.variant_id]
+            );
+          }
           const [p] = await conn.query('SELECT stock_quantity FROM products WHERE id = ? FOR UPDATE', [item.product_id]);
           const prevStock = p[0].stock_quantity;
           const newStock = prevStock + item.quantity;
@@ -534,7 +632,7 @@ async function updateOrderStatus(req, res, next) {
               item.quantity,
               prevStock,
               newStock,
-              `Restitution de stock suite à l'annulation de la commande #${currentOrder.order_reference}`,
+              `Restitution de stock suite à l'annulation de la commande #${currentOrder.order_reference}${item.variant_label ? ` (${item.variant_label})` : ''}`,
             ]
           );
         }
@@ -575,9 +673,93 @@ async function updateOrderStatus(req, res, next) {
       );
     });
 
+    await logActivity({
+      actor: req.admin,
+      action: 'order_status_updated',
+      entity: 'order',
+      entityId: Number(id),
+      details: `Commande #${currentOrder.order_reference}: ${previousStatus} -> ${status}`,
+    });
+
     return res.json({
       success: true,
       message: `Statut de la commande mis à jour: ${status}`,
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Admin / Manager: Assign order to a worker (or unassign if worker_id is null)
+async function assignOrder(req, res, next) {
+  try {
+    await ensureAllFeaturesSchema();
+    const { id } = req.params;
+    const validated = orderAssignSchema.parse(req.body);
+
+    const [orders] = await pool.query('SELECT id, order_reference FROM orders WHERE id = ?', [id]);
+    if (orders.length === 0) {
+      return res.status(404).json({ success: false, message: 'Commande introuvable.' });
+    }
+    const order = orders[0];
+
+    if (!validated.worker_id) {
+      await pool.query('DELETE FROM order_assignments WHERE order_id = ?', [id]);
+      await logActivity({
+        actor: req.admin,
+        action: 'order_unassigned',
+        entity: 'order',
+        entityId: Number(id),
+        details: `Commande #${order.order_reference} désaffectée`,
+      });
+      return res.json({ success: true, message: 'Affectation retirée.' });
+    }
+
+    const [workers] = await pool.query(
+      'SELECT id, full_name, is_active FROM workers WHERE id = ?',
+      [validated.worker_id]
+    );
+    if (workers.length === 0) {
+      return res.status(404).json({ success: false, message: 'Employé introuvable.' });
+    }
+    const worker = workers[0];
+
+    await pool.query(
+      `INSERT INTO order_assignments (order_id, worker_id, assigned_by_type, assigned_by_id, assigned_by_name, notes)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         worker_id = VALUES(worker_id),
+         assigned_by_type = VALUES(assigned_by_type),
+         assigned_by_id = VALUES(assigned_by_id),
+         assigned_by_name = VALUES(assigned_by_name),
+         notes = VALUES(notes),
+         updated_at = CURRENT_TIMESTAMP`,
+      [
+        id,
+        worker.id,
+        req.admin?.userType === 'worker' ? 'worker' : 'admin',
+        req.admin?.id || 0,
+        req.admin?.full_name || 'Administrateur',
+        validated.notes || null,
+      ]
+    );
+
+    await logActivity({
+      actor: req.admin,
+      action: 'order_assigned',
+      entity: 'order',
+      entityId: Number(id),
+      details: `Commande #${order.order_reference} assignée à ${worker.full_name}`,
+    });
+
+    return res.json({
+      success: true,
+      message: `Commande assignée à ${worker.full_name}.`,
+      data: {
+        order_id: Number(id),
+        assigned_worker_id: worker.id,
+        assigned_worker_name: worker.full_name,
+      },
     });
   } catch (err) {
     next(err);
@@ -590,4 +772,5 @@ module.exports = {
   getAdminOrders,
   getAdminOrder,
   updateOrderStatus,
+  assignOrder,
 };

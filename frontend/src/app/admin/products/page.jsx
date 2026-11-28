@@ -14,7 +14,10 @@ import {
   Image as ImageIcon,
   Upload,
 } from 'lucide-react';
-import { productService, categoryService, adminService } from '../../../services/api';
+import { productService, categoryService, adminService, API_BASE_URL } from '../../../services/api';
+
+const BACKEND_ORIGIN = API_BASE_URL.replace(/\/api$/, '');
+const resolveImgSrc = (url) => (url && url.startsWith('/uploads/') ? `${BACKEND_ORIGIN}${url}` : url);
 
 export default function AdminProductsPage() {
   const [products, setProducts] = useState([]);
@@ -30,6 +33,7 @@ export default function AdminProductsPage() {
   const [formError, setFormError] = useState('');
   const [formSuccess, setFormSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingIndex, setUploadingIndex] = useState(null);
 
   // Form Fields
   const [formData, setFormData] = useState({
@@ -45,6 +49,7 @@ export default function AdminProductsPage() {
     is_active: true,
     is_featured: false,
     images: [''],
+    variants: [],
   });
 
   const loadData = () => {
@@ -85,6 +90,7 @@ export default function AdminProductsPage() {
       is_active: true,
       is_featured: false,
       images: ['https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=800&q=80'],
+      variants: [],
     });
     setFormError('');
     setFormSuccess('');
@@ -97,9 +103,9 @@ export default function AdminProductsPage() {
     setFormError('');
     setFormSuccess('');
 
-    // Fetch full product details including images
+    // Fetch full product details including images & variants
     try {
-      const res = await productService.getProduct(prod.id);
+      const res = await productService.getProduct(prod.id, { admin: 'true' });
       const p = res.data.data;
       setFormData({
         name: p.name,
@@ -116,6 +122,16 @@ export default function AdminProductsPage() {
         images: p.images && p.images.length > 0
           ? p.images.map((img) => img.image_url)
           : [p.primary_image || ''],
+        variants: Array.isArray(p.variants)
+          ? p.variants.map((v) => ({
+              label: v.label,
+              sku: v.sku || '',
+              price: v.price,
+              discount_price: v.discount_price || '',
+              stock_quantity: v.stock_quantity,
+              is_active: v.is_active !== 0,
+            }))
+          : [],
       });
       setIsModalOpen(true);
     } catch (e) {
@@ -153,6 +169,16 @@ export default function AdminProductsPage() {
         is_active: formData.is_active,
         is_featured: formData.is_featured,
         images: formData.images.filter((img) => img && img.trim() !== ''),
+        variants: formData.variants
+          .filter((v) => v.label && v.label.trim() !== '' && v.price)
+          .map((v) => ({
+            label: v.label.trim(),
+            sku: v.sku || null,
+            price: parseFloat(v.price),
+            discount_price: v.discount_price ? parseFloat(v.discount_price) : null,
+            stock_quantity: parseInt(v.stock_quantity || 0, 10),
+            is_active: v.is_active !== false,
+          })),
       };
 
       if (isEditing) {
@@ -184,6 +210,53 @@ export default function AdminProductsPage() {
   const handleRemoveImageField = (index) => {
     const updated = formData.images.filter((_, i) => i !== index);
     setFormData((prev) => ({ ...prev, images: updated.length ? updated : [''] }));
+  };
+
+  const handleUploadImage = async (index, file) => {
+    if (!file) return;
+    setUploadingIndex(index);
+    try {
+      const fd = new FormData();
+      fd.append('image', file);
+      const res = await adminService.uploadImage(fd);
+      if (res.data?.imageUrl) {
+        handleImageChange(index, res.data.imageUrl);
+      }
+    } catch (err) {
+      setFormError(err.response?.data?.message || 'Erreur lors du téléversement de l’image.');
+    } finally {
+      setUploadingIndex(null);
+    }
+  };
+
+  const handleAddVariant = () => {
+    setFormData((prev) => ({
+      ...prev,
+      variants: [
+        ...prev.variants,
+        {
+          label: '',
+          sku: '',
+          price: prev.price || '',
+          discount_price: prev.discount_price || '',
+          stock_quantity: '10',
+          is_active: true,
+        },
+      ],
+    }));
+  };
+
+  const handleVariantChange = (index, field, value) => {
+    const updated = [...formData.variants];
+    updated[index] = { ...updated[index], [field]: value };
+    setFormData((prev) => ({ ...prev, variants: updated }));
+  };
+
+  const handleRemoveVariant = (index) => {
+    setFormData((prev) => ({
+      ...prev,
+      variants: prev.variants.filter((_, i) => i !== index),
+    }));
   };
 
   return (
@@ -502,14 +575,24 @@ export default function AdminProductsPage() {
                 {formData.images.map((imgUrl, i) => (
                   <div key={i} className="flex gap-2 items-center">
                     <input
-                      type="url"
-                      placeholder="https://images.unsplash.com/..."
+                      type="text"
+                      placeholder="https://... ou téléverser un fichier ->"
                       value={imgUrl}
                       onChange={(e) => handleImageChange(i, e.target.value)}
                       className="flex-1 px-3 py-2 text-xs border border-[#E9A5BE] rounded-xl bg-white focus:outline-none focus:border-[#54243F]"
                     />
+                    <label className="cursor-pointer inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-[#E9A5BE] bg-white hover:bg-[#F5DCE5] text-[11px] font-bold text-[#54243F] shrink-0">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{uploadingIndex === i ? '...' : 'Fichier'}</span>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => handleUploadImage(i, e.target.files?.[0])}
+                      />
+                    </label>
                     {imgUrl && (
-                      <img src={imgUrl} alt="" className="w-8 h-8 rounded-lg object-cover border" />
+                      <img src={resolveImgSrc(imgUrl)} alt="" className="w-8 h-8 rounded-lg object-cover border shrink-0" />
                     )}
                     {formData.images.length > 1 && (
                       <button
@@ -520,6 +603,63 @@ export default function AdminProductsPage() {
                         <X className="w-4 h-4" />
                       </button>
                     )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Variants Section */}
+              <div className="space-y-2 p-3.5 rounded-2xl border border-[#F5DCE5] bg-white">
+                <div className="flex justify-between items-center">
+                  <div>
+                    <label className="block font-bold text-[#54243F]">
+                      Variantes (Contenance / Teinte)
+                    </label>
+                    <p className="text-[10px] text-[#6f6877]">
+                      Optionnel — ex : 30 ml, 50 ml, Teinte Rosée
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleAddVariant}
+                    className="text-[11px] font-bold text-[#54243F] hover:text-[#E9A5BE]"
+                  >
+                    + Ajouter une variante
+                  </button>
+                </div>
+
+                {formData.variants.map((v, idx) => (
+                  <div key={idx} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center pt-1">
+                    <input
+                      type="text"
+                      placeholder="Ex: 50 ml"
+                      value={v.label}
+                      onChange={(e) => handleVariantChange(idx, 'label', e.target.value)}
+                      className="sm:col-span-2 px-2.5 py-1.5 text-xs border border-[#E9A5BE] rounded-lg"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Prix (DA)"
+                      value={v.price}
+                      onChange={(e) => handleVariantChange(idx, 'price', e.target.value)}
+                      className="px-2.5 py-1.5 text-xs border border-[#E9A5BE] rounded-lg"
+                    />
+                    <input
+                      type="number"
+                      placeholder="Stock"
+                      value={v.stock_quantity}
+                      onChange={(e) => handleVariantChange(idx, 'stock_quantity', e.target.value)}
+                      className="px-2.5 py-1.5 text-xs border border-[#E9A5BE] rounded-lg"
+                    />
+                    <div className="flex items-center justify-end gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveVariant(idx)}
+                        className="text-gray-400 hover:text-red-500 p-1"
+                        title="Supprimer variante"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>

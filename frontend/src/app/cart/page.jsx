@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Trash2, Plus, Minus, ArrowRight, ShoppingBag, ShieldCheck, Tag, ArrowLeft, Truck, AlertCircle } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { wilayaService, couponService } from '../../services/api';
+import { wilayaService, couponService, resolveImageUrl } from '../../services/api';
 import SuggestedProductsSection from '../../components/SuggestedProductsSection';
 
 export default function CartPage() {
@@ -27,6 +27,7 @@ export default function CartPage() {
 
   const [wilayas, setWilayas] = useState([]);
   const [selectedWilayaId, setSelectedWilayaId] = useState('');
+  const [deliveryType, setDeliveryType] = useState('home');
   const [estimatedDeliveryFee, setEstimatedDeliveryFee] = useState(null);
   const [couponCodeInput, setCouponCodeInput] = useState('');
   const [couponLoading, setCouponLoading] = useState(false);
@@ -65,15 +66,24 @@ export default function CartPage() {
       .catch((err) => console.error(err));
   }, []);
 
+  const getFeeForWilaya = (w, mode) => {
+    if (!w) return null;
+    return mode === 'stop_desk'
+      ? parseFloat(w.stop_desk_fee ?? w.delivery_fee)
+      : parseFloat(w.delivery_fee);
+  };
+
   const handleWilayaChange = (e) => {
     const wId = parseInt(e.target.value, 10);
     setSelectedWilayaId(wId);
     const found = wilayas.find((w) => w.id === wId);
-    if (found) {
-      setEstimatedDeliveryFee(parseFloat(found.delivery_fee));
-    } else {
-      setEstimatedDeliveryFee(null);
-    }
+    setEstimatedDeliveryFee(getFeeForWilaya(found, deliveryType));
+  };
+
+  const handleDeliveryTypeChange = (mode) => {
+    setDeliveryType(mode);
+    const found = wilayas.find((w) => w.id === Number(selectedWilayaId));
+    setEstimatedDeliveryFee(getFeeForWilaya(found, mode));
   };
 
   const handleApplyCoupon = async (e) => {
@@ -165,11 +175,13 @@ export default function CartPage() {
               </div>
 
               <div className="divide-y divide-[#F5DCE5]">
-                {cartItems.map((item) => (
-                  <div key={item.id} className="p-6 flex flex-col sm:flex-row gap-5 items-start sm:items-center justify-between">
+                {cartItems.map((item) => {
+                  const key = item.cartKey || `${item.id}`;
+                  return (
+                  <div key={key} className="p-6 flex flex-col sm:flex-row gap-5 items-start sm:items-center justify-between">
                     <div className="flex gap-4 items-center">
                       <img
-                        src={item.image_url || 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=300&q=80'}
+                        src={resolveImageUrl(item.image_url)}
                         alt={item.name}
                         className="w-20 h-20 rounded-2xl object-cover bg-[#FFF9F7] border border-[#F5DCE5]"
                       />
@@ -181,6 +193,11 @@ export default function CartPage() {
                         )}
                         <h3 className="font-serif text-sm font-bold text-[#54243F]">
                           {item.name}
+                          {item.variant_label && (
+                            <span className="ml-2 text-[11px] font-sans font-semibold bg-[#F5DCE5] text-[#54243F] px-2 py-0.5 rounded-full">
+                              {item.variant_label}
+                            </span>
+                          )}
                         </h3>
                         <p className="text-xs font-semibold text-[#54243F] mt-1">
                           {item.price.toLocaleString()} {currency}
@@ -192,7 +209,7 @@ export default function CartPage() {
                       {/* Quantity control */}
                       <div className="flex items-center border border-[#E9A5BE] rounded-xl overflow-hidden bg-[#FFF9F7]">
                         <button
-                          onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                          onClick={() => updateQuantity(key, item.quantity - 1)}
                           className="px-3 py-1.5 text-[#54243F] hover:bg-[#F5DCE5] transition-colors"
                           aria-label={t('common.decrease')}
                         >
@@ -202,7 +219,7 @@ export default function CartPage() {
                           {item.quantity}
                         </span>
                         <button
-                          onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                          onClick={() => updateQuantity(key, item.quantity + 1)}
                           className="px-3 py-1.5 text-[#54243F] hover:bg-[#F5DCE5] transition-colors"
                           aria-label={t('common.increase')}
                         >
@@ -219,7 +236,7 @@ export default function CartPage() {
 
                       {/* Delete */}
                       <button
-                        onClick={() => removeFromCart(item.id)}
+                        onClick={() => removeFromCart(key)}
                         className="text-gray-400 hover:text-red-500 p-1.5 transition-colors"
                         aria-label={t('common.delete')}
                       >
@@ -227,7 +244,8 @@ export default function CartPage() {
                       </button>
                     </div>
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
 
@@ -300,10 +318,35 @@ export default function CartPage() {
                       <option value="">{t('cart.selectYourWilaya')}</option>
                       {wilayas.map((w) => (
                         <option key={w.id} value={w.id}>
-                          {w.code} - {lang === 'ar' && w.name_ar ? w.name_ar : w.name} ({parseFloat(w.delivery_fee).toLocaleString()} {currency})
+                          {w.code} - {lang === 'ar' && w.name_ar ? w.name_ar : w.name} ({parseFloat(deliveryType === 'stop_desk' ? (w.stop_desk_fee ?? w.delivery_fee) : w.delivery_fee).toLocaleString()} {currency})
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => handleDeliveryTypeChange('home')}
+                      className={`py-2 px-2.5 rounded-xl text-[11px] font-bold border transition-all ${
+                        deliveryType === 'home'
+                          ? 'bg-[#54243F] text-white border-[#54243F]'
+                          : 'bg-[#FFF9F7] text-[#54243F] border-[#E9A5BE]'
+                      }`}
+                    >
+                      À Domicile
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDeliveryTypeChange('stop_desk')}
+                      className={`py-2 px-2.5 rounded-xl text-[11px] font-bold border transition-all ${
+                        deliveryType === 'stop_desk'
+                          ? 'bg-emerald-700 text-white border-emerald-700'
+                          : 'bg-[#FFF9F7] text-[#54243F] border-[#E9A5BE]'
+                      }`}
+                    >
+                      Stop-Desk (Bureau)
+                    </button>
                   </div>
                 </div>
 

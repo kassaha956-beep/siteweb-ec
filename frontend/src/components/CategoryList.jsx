@@ -1,19 +1,25 @@
 'use client';
 
-import React from 'react';
+import React, { useRef } from 'react';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function CategoryList({ categories = [] }) {
   const { t } = useLanguage();
+  const scrollRef = useRef(null);
   const mainCategories = (categories || []).filter((c) => !c.parent_id);
   if (mainCategories.length === 0) return null;
 
+  const scrollByAmount = (direction) => {
+    if (!scrollRef.current) return;
+    scrollRef.current.scrollBy({ left: direction * 260, behavior: 'smooth' });
+  };
+
   return (
-    <section className="py-12 bg-[#FFF9F7]">
+    <section className="py-8 sm:py-10 bg-[#FFF9F7]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-8 gap-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-6 gap-3">
           <div>
             <span className="text-xs font-bold uppercase tracking-widest text-[#E9A5BE]">
               {t('categories.eyebrow')}
@@ -31,30 +37,53 @@ export default function CategoryList({ categories = [] }) {
           </Link>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
-          {mainCategories.map((cat) => (
-            <Link
-              key={cat.id}
-              href={`/shop?category=${cat.slug}`}
-              className="group bg-white rounded-3xl p-4 border border-[#F5DCE5] card-shadow card-hover flex flex-col items-center text-center transition-all"
-            >
-              <div className="w-full aspect-[16/9] rounded-2xl overflow-hidden mb-3 bg-[#F5DCE5] relative">
-                <img
-                  src={cat.image_url || '/images/categories/visage.png'}
-                  alt={cat.name}
-                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                />
-              </div>
-              <h3 className="font-serif text-xs sm:text-sm font-bold text-[#54243F] group-hover:text-[#E9A5BE] transition-colors line-clamp-1">
-                {cat.name}
-              </h3>
-              <p className="text-[10px] text-[#6f6877] mt-0.5">
-                {cat.products_count !== undefined
-                  ? t('categories.soinsCount', { count: cat.products_count })
-                  : t('categories.discover')}
-              </p>
-            </Link>
-          ))}
+        <div className="relative group/row">
+          <button
+            type="button"
+            onClick={() => scrollByAmount(-1)}
+            className="hidden md:flex items-center justify-center absolute -left-3 top-10 z-10 w-8 h-8 rounded-full bg-white/90 border border-[#F5DCE5] text-[#54243F] shadow-sm opacity-0 group-hover/row:opacity-100 hover:bg-[#54243F] hover:text-white transition-all"
+            aria-label="Scroll left"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+
+          <div
+            ref={scrollRef}
+            className="flex items-start justify-start xl:justify-between gap-5 sm:gap-6 overflow-x-auto pb-2 scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
+          >
+            {mainCategories.map((cat) => (
+              <Link
+                key={cat.id}
+                href={`/shop?category=${cat.slug}`}
+                className="group flex flex-col items-center text-center shrink-0 w-24 sm:w-28 transition-all"
+              >
+                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border-2 border-[#F5DCE5] group-hover:border-[#54243F] shadow-sm group-hover:shadow-md bg-[#F5DCE5] relative transition-all duration-300">
+                  <img
+                    src={cat.image_url || '/images/categories/visage.png'}
+                    alt={cat.name}
+                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                  />
+                </div>
+                <h3 className="mt-2.5 font-serif text-xs sm:text-sm font-bold text-[#54243F] group-hover:text-[#E9A5BE] transition-colors line-clamp-1">
+                  {cat.name}
+                </h3>
+                <p className="text-[11px] text-[#6f6877] mt-0.5">
+                  {cat.products_count !== undefined
+                    ? t('categories.soinsCount', { count: cat.products_count })
+                    : t('categories.discover')}
+                </p>
+              </Link>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => scrollByAmount(1)}
+            className="hidden md:flex items-center justify-center absolute -right-3 top-10 z-10 w-8 h-8 rounded-full bg-white/90 border border-[#F5DCE5] text-[#54243F] shadow-sm opacity-0 group-hover/row:opacity-100 hover:bg-[#54243F] hover:text-white transition-all"
+            aria-label="Scroll right"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
         </div>
       </div>
     </section>

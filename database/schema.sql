@@ -7,6 +7,11 @@ USE `ecommerce_db`;
 
 -- Drop existing tables if needed (in reverse foreign key order)
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS `activity_logs`;
+DROP TABLE IF EXISTS `order_assignments`;
+DROP TABLE IF EXISTS `product_reviews`;
+DROP TABLE IF EXISTS `product_variants`;
+DROP TABLE IF EXISTS `order_notifications`;
 DROP TABLE IF EXISTS `worker_permissions`;
 DROP TABLE IF EXISTS `workers`;
 DROP TABLE IF EXISTS `role_permissions`;
@@ -48,6 +53,7 @@ CREATE TABLE `wilayas` (
   `name` VARCHAR(100) NOT NULL,
   `name_ar` VARCHAR(100) DEFAULT NULL,
   `delivery_fee` DECIMAL(10,2) NOT NULL DEFAULT 600.00,
+  `stop_desk_fee` DECIMAL(10,2) NOT NULL DEFAULT 400.00,
   `estimated_delivery_days` VARCHAR(50) NOT NULL DEFAULT '2-4 jours',
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -112,6 +118,21 @@ CREATE TABLE `product_images` (
   INDEX `idx_image_primary` (`is_primary`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 5b. PRODUCT VARIANTS TABLE
+CREATE TABLE `product_variants` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `product_id` INT NOT NULL,
+  `label` VARCHAR(100) NOT NULL,
+  `sku` VARCHAR(100) DEFAULT NULL,
+  `price` DECIMAL(10,2) NOT NULL,
+  `discount_price` DECIMAL(10,2) DEFAULT NULL,
+  `stock_quantity` INT NOT NULL DEFAULT 0,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  INDEX `idx_variant_product` (`product_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- 6. CUSTOMERS TABLE (Order contacts record, no password needed)
 CREATE TABLE `customers` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
@@ -149,6 +170,7 @@ CREATE TABLE `orders` (
   `order_reference` VARCHAR(40) NOT NULL UNIQUE,
   `customer_id` INT DEFAULT NULL,
   `wilaya_id` INT NOT NULL,
+  `delivery_type` ENUM('home', 'stop_desk') NOT NULL DEFAULT 'home',
   `full_name` VARCHAR(150) NOT NULL,
   `phone` VARCHAR(30) NOT NULL,
   `commune` VARCHAR(120) NOT NULL,
@@ -177,7 +199,9 @@ CREATE TABLE `order_items` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `order_id` INT NOT NULL,
   `product_id` INT NOT NULL,
+  `variant_id` INT DEFAULT NULL,
   `product_name` VARCHAR(200) NOT NULL,
+  `variant_label` VARCHAR(100) DEFAULT NULL,
   `unit_price` DECIMAL(10,2) NOT NULL,
   `cost_price` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   `quantity` INT NOT NULL,
@@ -194,6 +218,7 @@ CREATE TABLE `deliveries` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `order_id` INT NOT NULL UNIQUE,
   `wilaya_id` INT NOT NULL,
+  `delivery_type` ENUM('home', 'stop_desk') NOT NULL DEFAULT 'home',
   `tracking_number` VARCHAR(100) DEFAULT NULL,
   `courier_name` VARCHAR(100) DEFAULT 'Livraison à Domicile',
   `status` ENUM('preparing', 'dispatched', 'in_transit', 'delivered', 'returned', 'failed') NOT NULL DEFAULT 'preparing',
@@ -302,3 +327,152 @@ CREATE TABLE `worker_permissions` (
   FOREIGN KEY (`worker_id`) REFERENCES `workers` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
   FOREIGN KEY (`permission_id`) REFERENCES `permissions` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 19. ORDER NOTIFICATIONS TABLE (Populated exclusively by MySQL triggers)
+CREATE TABLE `order_notifications` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `notif_type` ENUM('new_order', 'low_stock') NOT NULL DEFAULT 'new_order',
+  `order_id` INT DEFAULT NULL,
+  `order_reference` VARCHAR(40) DEFAULT NULL,
+  `product_id` INT DEFAULT NULL,
+  `recipient_type` ENUM('admin', 'worker') NOT NULL,
+  `recipient_id` INT NOT NULL,
+  `title` VARCHAR(150) NOT NULL,
+  `message` VARCHAR(500) NOT NULL,
+  `is_read` TINYINT(1) NOT NULL DEFAULT 0,
+  `read_at` DATETIME DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  INDEX `idx_notif_recipient` (`recipient_type`, `recipient_id`, `is_read`, `created_at`),
+  INDEX `idx_notif_order` (`order_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 20. VERIFIED PRODUCT REVIEWS TABLE
+CREATE TABLE `product_reviews` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `product_id` INT NOT NULL,
+  `order_id` INT NOT NULL,
+  `order_reference` VARCHAR(40) NOT NULL,
+  `reviewer_name` VARCHAR(120) NOT NULL,
+  `reviewer_phone` VARCHAR(30) NOT NULL,
+  `skin_type` VARCHAR(60) DEFAULT NULL,
+  `rating` TINYINT NOT NULL,
+  `comment` TEXT NOT NULL,
+  `is_verified` TINYINT(1) NOT NULL DEFAULT 1,
+  `is_approved` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY (`product_id`) REFERENCES `products` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  UNIQUE KEY `uq_review_order_product` (`order_id`, `product_id`),
+  INDEX `idx_review_product` (`product_id`, `is_approved`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 21. WORKER ORDER ASSIGNMENTS TABLE
+CREATE TABLE `order_assignments` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `order_id` INT NOT NULL UNIQUE,
+  `worker_id` INT NOT NULL,
+  `assigned_by_type` ENUM('admin', 'worker') NOT NULL DEFAULT 'admin',
+  `assigned_by_id` INT NOT NULL,
+  `assigned_by_name` VARCHAR(120) NOT NULL,
+  `notes` VARCHAR(255) DEFAULT NULL,
+  `assigned_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (`order_id`) REFERENCES `orders` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  FOREIGN KEY (`worker_id`) REFERENCES `workers` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  INDEX `idx_assignment_worker` (`worker_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 22. ACTIVITY AUDIT LOGS TABLE
+CREATE TABLE `activity_logs` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `actor_type` ENUM('admin', 'worker', 'system') NOT NULL DEFAULT 'admin',
+  `actor_id` INT DEFAULT NULL,
+  `actor_name` VARCHAR(120) NOT NULL,
+  `action` VARCHAR(80) NOT NULL,
+  `entity` VARCHAR(60) NOT NULL,
+  `entity_id` INT DEFAULT NULL,
+  `details` VARCHAR(500) DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_activity_created` (`created_at`),
+  INDEX `idx_activity_entity` (`entity`, `entity_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 23. DATABASE TRIGGERS
+DROP TRIGGER IF EXISTS `trg_notify_new_order`;
+CREATE TRIGGER `trg_notify_new_order`
+AFTER INSERT ON `orders`
+FOR EACH ROW
+INSERT INTO `order_notifications` (
+  `notif_type`,
+  `order_id`,
+  `order_reference`,
+  `product_id`,
+  `recipient_type`,
+  `recipient_id`,
+  `title`,
+  `message`
+)
+SELECT
+  'new_order',
+  NEW.id,
+  NEW.order_reference,
+  NULL,
+  'admin',
+  a.id,
+  CONCAT('Nouvelle commande ', NEW.order_reference),
+  CONCAT(NEW.full_name, ' — ', FORMAT(NEW.total_amount, 0), ' DA')
+FROM `admins` a
+WHERE a.is_active = 1
+UNION ALL
+SELECT
+  'new_order',
+  NEW.id,
+  NEW.order_reference,
+  NULL,
+  'worker',
+  w.id,
+  CONCAT('Nouvelle commande ', NEW.order_reference),
+  CONCAT(NEW.full_name, ' — ', FORMAT(NEW.total_amount, 0), ' DA')
+FROM `workers` w
+WHERE w.is_active = 1;
+
+DROP TRIGGER IF EXISTS `trg_notify_low_stock`;
+CREATE TRIGGER `trg_notify_low_stock`
+AFTER UPDATE ON `products`
+FOR EACH ROW
+INSERT INTO `order_notifications` (
+  `notif_type`,
+  `order_id`,
+  `order_reference`,
+  `product_id`,
+  `recipient_type`,
+  `recipient_id`,
+  `title`,
+  `message`
+)
+SELECT
+  'low_stock',
+  NULL,
+  NULL,
+  NEW.id,
+  'admin',
+  a.id,
+  IF(NEW.stock_quantity <= 0, CONCAT('Rupture de stock : ', NEW.name), CONCAT('Stock faible : ', NEW.name)),
+  CONCAT('Il reste ', NEW.stock_quantity, ' unité(s) pour "', NEW.name, '"')
+FROM `admins` a
+WHERE a.is_active = 1
+  AND ((NEW.stock_quantity < 10 AND OLD.stock_quantity >= 10) OR (NEW.stock_quantity <= 0 AND OLD.stock_quantity > 0))
+UNION ALL
+SELECT
+  'low_stock',
+  NULL,
+  NULL,
+  NEW.id,
+  'worker',
+  w.id,
+  IF(NEW.stock_quantity <= 0, CONCAT('Rupture de stock : ', NEW.name), CONCAT('Stock faible : ', NEW.name)),
+  CONCAT('Il reste ', NEW.stock_quantity, ' unité(s) pour "', NEW.name, '"')
+FROM `workers` w
+WHERE w.is_active = 1
+  AND ((NEW.stock_quantity < 10 AND OLD.stock_quantity >= 10) OR (NEW.stock_quantity <= 0 AND OLD.stock_quantity > 0));

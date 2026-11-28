@@ -3,21 +3,27 @@
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ShoppingBag, Eye, Star, Sparkles } from 'lucide-react';
+import { ShoppingBag, Eye, Star, Sparkles, Heart } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useWishlist } from '../context/WishlistContext';
 import { useLanguage } from '../context/LanguageContext';
+import { resolveImageUrl } from '../services/api';
 
 export default function ProductCard({ product }) {
   const { addToCart } = useCart();
+  const { isWishlisted, toggleWishlist } = useWishlist();
   const { t } = useLanguage();
   const currency = t('common.currency');
+  const wishlisted = isWishlisted(product.id);
 
   const price = parseFloat(product.price);
   const discountPrice = product.discount_price ? parseFloat(product.discount_price) : null;
   const isDiscounted = discountPrice !== null && discountPrice > 0 && discountPrice < price;
   const discountPercent = isDiscounted ? Math.round(((price - discountPrice) / price) * 100) : null;
 
-  const imageSrc = product.primary_image || (product.images && product.images[0]?.image_url) || 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80';
+  const imageSrc = resolveImageUrl(
+    product.primary_image || (product.images && product.images[0]?.image_url)
+  );
 
   const isOutOfStock = product.stock_quantity <= 0;
 
@@ -54,6 +60,24 @@ export default function ProductCard({ product }) {
           )}
         </div>
 
+        {/* Wishlist toggle */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleWishlist(product);
+          }}
+          className={`absolute top-3 right-3 z-10 p-2 rounded-full shadow-sm transition-all ${
+            wishlisted
+              ? 'bg-[#54243F] text-white'
+              : 'bg-white/90 text-[#54243F] hover:bg-[#F5DCE5]'
+          }`}
+          aria-label={wishlisted ? t('wishlist.remove') : t('wishlist.addToWishlist')}
+        >
+          <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
+        </button>
+
         {isOutOfStock && (
           <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] flex items-center justify-center z-20">
             <span className="bg-[#54243F] text-white text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded-xl shadow-md">
@@ -89,12 +113,25 @@ export default function ProductCard({ product }) {
             </h3>
           </Link>
 
-          {/* Rating stars static decoration */}
+          {/* Rating stars */}
           <div className="flex items-center gap-1 mb-3">
-            {[...Array(5)].map((_, i) => (
-              <Star key={i} className="w-3.5 h-3.5 fill-[#E9A5BE] text-[#E9A5BE]" />
-            ))}
-            <span className="text-[11px] text-[#6f6877] ml-1">(4.9)</span>
+            {[...Array(5)].map((_, i) => {
+              const ratingVal = Number(product.avg_rating || 0);
+              const filled = ratingVal === 0 || i < Math.round(ratingVal);
+              return (
+                <Star
+                  key={i}
+                  className={`w-3.5 h-3.5 ${
+                    filled ? 'fill-[#E9A5BE] text-[#E9A5BE]' : 'text-gray-300'
+                  }`}
+                />
+              );
+            })}
+            <span className="text-[11px] text-[#6f6877] ml-1">
+              {Number(product.reviews_count) > 0
+                ? `${Number(product.avg_rating).toFixed(1)} (${product.reviews_count})`
+                : '★ 5.0'}
+            </span>
           </div>
         </div>
 

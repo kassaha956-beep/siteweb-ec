@@ -1,10 +1,6 @@
 import '../styles/globals.css';
 import { LanguageProvider } from '../context/LanguageContext';
-import { CartProvider } from '../context/CartContext';
-import AnnouncementBar from '../components/AnnouncementBar';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
-import CartDrawer from '../components/CartDrawer';
+import StorefrontShell from '../components/StorefrontShell';
 
 export const metadata = {
   title: 'BIYODO Cosmetics | Maison de Beauté & Soins Botaniques en Algérie',
@@ -16,13 +12,7 @@ export default function RootLayout({ children }) {
     <html lang="fr" dir="ltr">
       <body className="min-h-screen flex flex-col bg-[#FFF9F7] text-[#343039]">
         <LanguageProvider>
-          <CartProvider>
-            <AnnouncementBar />
-            <Navbar />
-            <CartDrawer />
-            <main className="flex-grow">{children}</main>
-            <Footer />
-          </CartProvider>
+          <StorefrontShell>{children}</StorefrontShell>
         </LanguageProvider>
       </body>
     </html>

@@ -11,5 +11,6 @@ router.get('/track', orderController.trackOrder);
 router.get('/admin/all', requireAdminAuth, orderController.getAdminOrders);
 router.get('/admin/:id', requireAdminAuth, orderController.getAdminOrder);
 router.put('/admin/:id/status', requireAdminAuth, orderController.updateOrderStatus);
+router.put('/admin/:id/assign', requireAdminAuth, orderController.assignOrder);
 
 module.exports = router;

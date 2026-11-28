@@ -15,6 +15,11 @@ async function requireAdminAuth(req, res, next) {
       token = req.headers.authorization.split(' ')[1];
     }
 
+    // Check query token fallback (for EventSource SSE)
+    if (!token && req.query && typeof req.query.token === 'string' && req.query.token.trim() !== '') {
+      token = req.query.token.trim();
+    }
+
     if (!token) {
       return res.status(401).json({
         success: false,

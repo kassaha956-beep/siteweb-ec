@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -17,12 +17,12 @@ import {
   Menu,
   X,
   Bell,
-  Sparkles,
-  User,
+  CheckCheck,
   Users,
 } from 'lucide-react';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useLanguage } from '../context/LanguageContext';
+import { adminService, API_BASE_URL } from '../services/api';
 import LanguageSwitcher from './LanguageSwitcher';
 
 export default function AdminLayout({ children }) {
@@ -31,6 +31,96 @@ export default function AdminLayout({ children }) {
   const router = useRouter();
   const { admin, logout } = useAdminAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [liveToast, setLiveToast] = useState(null);
+  const notifRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    if (!admin || pathname === '/admin/login') return;
+
+    let isMounted = true;
+    adminService
+      .getNotifications(20)
+      .then((res) => {
+        if (isMounted && res.data?.success) {
+          setNotifications(res.data.data || []);
+          setUnreadCount(Number(res.data.unread_count || 0));
+        }
+      })
+      .catch(() => {});
+
+    const token =
+      typeof window !== 'undefined' ? localStorage.getItem('biyodo_admin_token') : null;
+    const streamUrl = token
+      ? `${API_BASE_URL}/admin/notifications/stream?token=${encodeURIComponent(token)}`
+      : `${API_BASE_URL}/admin/notifications/stream`;
+
+    const eventSource = new EventSource(streamUrl, { withCredentials: true });
+    eventSource.addEventListener('new_order_notification', (event) => {
+      try {
+        const payload = JSON.parse(event.data);
+        if (!isMounted) return;
+        const incoming = Array.isArray(payload.notifications) ? payload.notifications : [];
+        if (incoming.length > 0) {
+          setNotifications((prev) => {
+            const existingIds = new Set(prev.map((n) => n.id));
+            const fresh = incoming.filter((n) => !existingIds.has(n.id));
+            return [...fresh.reverse(), ...prev].slice(0, 25);
+          });
+          setUnreadCount(Number(payload.unread_count || 0));
+          setLiveToast(incoming[incoming.length - 1]);
+          setTimeout(() => {
+            if (isMounted) setLiveToast(null);
+          }, 6000);
+        }
+      } catch {}
+    });
+
+    return () => {
+      isMounted = false;
+      eventSource.close();
+    };
+  }, [admin, pathname]);
+
+  const handleMarkAsRead = async (notif) => {
+    if (!notif.is_read) {
+      setNotifications((prev) =>
+        prev.map((n) => (n.id === notif.id ? { ...n, is_read: 1 } : n))
+      );
+      setUnreadCount((c) => Math.max(0, c - 1));
+      adminService.markNotificationRead(notif.id).catch(() => {});
+    }
+    setNotifOpen(false);
+    const userPerms = admin?.permissions || ['*'];
+    if (notif?.notif_type === 'low_stock') {
+      if (userPerms.includes('*') || userPerms.includes('PRODUCTS:view')) {
+        router.push('/admin/inventory');
+      }
+      return;
+    }
+    const canViewOrders = userPerms.includes('*') || userPerms.includes('ORDERS:view');
+    if (canViewOrders) {
+      router.push('/admin/orders');
+    }
+  };
+
+  const handleMarkAllRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, is_read: 1 })));
+    setUnreadCount(0);
+    adminService.markAllNotificationsRead().catch(() => {});
+  };
 
   // If on login page, render children without sidebar
   if (pathname === '/admin/login') {
@@ -53,6 +143,9 @@ export default function AdminLayout({ children }) {
   const navItems = allNavItems.filter(
     (item) => !item.perm || perms.includes('*') || perms.includes(item.perm)
   );
+  const currentNavItem = allNavItems.find((item) => item.href === pathname);
+  const canManageWorkers = perms.includes('*') || perms.includes('EMPLOYEE_MANAGEMENT:view');
+  const roleBadgeLabel = admin?.role_name || (admin?.role === 'superadmin' ? 'Super Admin' : admin?.role);
 
   return (
     <div className="min-h-screen bg-[#FDF7F5] flex">
@@ -154,34 +247,183 @@ export default function AdminLayout({ children }) {
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-72 flex flex-col min-h-screen">
         {/* Top Navbar */}
-        <header className="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-[#F5DCE5] px-6 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-[#F5DCE5] px-6 py-3.5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
               className="p-2 text-[#54243F] hover:bg-[#F5DCE5] rounded-xl lg:hidden"
+              aria-label="Menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="font-serif font-bold text-lg text-[#54243F] hidden sm:block">
-              {t('admin.portalTitle')}
-            </h1>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-widest text-[#E9A5BE]">
+                {t('admin.portalTitle')}
+              </p>
+              <h1 className="font-serif font-bold text-base sm:text-lg text-[#54243F] truncate">
+                {currentNavItem ? currentNavItem.label : t('admin.portalTitle')}
+              </h1>
+            </div>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            {canManageWorkers && pathname !== '/admin/workers' && (
+              <Link
+                href="/admin/workers"
+                className="hidden md:inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#F5DCE5] hover:bg-[#E9A5BE] text-[#54243F] px-3 py-1.5 rounded-full transition-colors"
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>{t('admin.nav.workers')}</span>
+              </Link>
+            )}
+
+            {admin && (
+              <div className="hidden sm:flex items-center gap-2 bg-[#FFF9F7] border border-[#F5DCE5] px-3 py-1.5 rounded-full">
+                <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                <span className="text-[11px] font-bold text-[#54243F] max-w-[130px] truncate">
+                  {admin.full_name}
+                </span>
+                {roleBadgeLabel && (
+                  <span className="text-[10px] bg-[#54243F] text-[#FFF9F7] font-semibold px-2 py-0.5 rounded-full">
+                    {roleBadgeLabel}
+                  </span>
+                )}
+              </div>
+            )}
+
             <LanguageSwitcher />
-            <span className="hidden md:inline-block text-[11px] bg-[#F5DCE5] text-[#54243F] font-bold px-3 py-1.5 rounded-full border border-[#E9A5BE]">
-              {t('admin.badge')}
-            </span>
+
+            {/* Database-Triggered Notifications Bell */}
+            <div className="relative" ref={notifRef}>
+              <button
+                type="button"
+                onClick={() => setNotifOpen((prev) => !prev)}
+                className="relative p-2 rounded-xl border border-[#F5DCE5] bg-[#FFF9F7] hover:bg-[#F5DCE5] text-[#54243F] transition-colors"
+                aria-label={t('admin.notifications.title')}
+              >
+                <Bell className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-bold flex items-center justify-center shadow">
+                    {unreadCount > 99 ? '99+' : unreadCount}
+                  </span>
+                )}
+              </button>
+
+              {notifOpen && (
+                <div className="absolute right-0 rtl:right-auto rtl:left-0 mt-2 w-80 sm:w-96 bg-white rounded-3xl border border-[#F5DCE5] shadow-2xl z-50 overflow-hidden">
+                  <div className="px-4 py-3 bg-[#FFF9F7] border-b border-[#F5DCE5] flex items-center justify-between">
+                    <div>
+                      <h3 className="font-serif font-bold text-xs text-[#54243F]">
+                        {t('admin.notifications.title')}
+                      </h3>
+                      <p className="text-[10px] text-[#6f6877]">
+                        {t('admin.notifications.subtitle')}
+                      </p>
+                    </div>
+                    {unreadCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleMarkAllRead}
+                        className="inline-flex items-center gap-1 text-[10px] font-bold text-[#54243F] hover:text-[#E9A5BE]"
+                      >
+                        <CheckCheck className="w-3.5 h-3.5" />
+                        <span>{t('admin.notifications.markAllRead')}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="max-h-80 overflow-y-auto divide-y divide-[#F5DCE5]">
+                    {notifications.length === 0 ? (
+                      <div className="p-6 text-center text-xs text-[#6f6877]">
+                        {t('admin.notifications.empty')}
+                      </div>
+                    ) : (
+                      notifications.map((notif) => (
+                        <button
+                          key={notif.id}
+                          type="button"
+                          onClick={() => handleMarkAsRead(notif)}
+                          className={`w-full text-left px-4 py-3 hover:bg-[#FFF9F7] transition-colors flex items-start gap-3 ${
+                            !notif.is_read ? 'bg-[#F5DCE5]/25' : ''
+                          }`}
+                        >
+                          <span
+                            className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                              !notif.is_read ? 'bg-[#54243F]' : 'bg-gray-300'
+                            }`}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-xs font-bold text-[#54243F] truncate">
+                              {notif.title}
+                            </p>
+                            <p className="text-[11px] text-[#343039] mt-0.5 line-clamp-2">
+                              {notif.message}
+                            </p>
+                            <p className="text-[10px] text-[#6f6877] mt-1">
+                              {notif.created_at}
+                            </p>
+                          </div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <Link
               href="/"
               target="_blank"
-              className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-[#54243F] hover:text-[#E9A5BE] transition-colors"
+              className="hidden lg:flex items-center gap-1.5 text-xs font-semibold text-[#54243F] hover:text-[#E9A5BE] transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>{t('admin.openStorefront')}</span>
+              <span>{t('admin.storefrontShort')}</span>
             </Link>
+
+            <button
+              onClick={logout}
+              className="inline-flex items-center gap-1.5 text-[11px] font-bold text-red-600 hover:bg-red-50 border border-red-100 px-3 py-1.5 rounded-xl transition-colors"
+              title={t('admin.logout')}
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">{t('admin.logout')}</span>
+            </button>
           </div>
         </header>
+
+        {/* Live New-Order Trigger Toast */}
+        {liveToast && (
+          <div className="fixed bottom-5 right-5 rtl:right-auto rtl:left-5 z-50 max-w-sm bg-[#54243F] text-white rounded-2xl shadow-2xl border border-[#E9A5BE] p-4 flex items-start gap-3">
+            <div className="w-8 h-8 rounded-xl bg-[#E9A5BE] text-[#54243F] flex items-center justify-center shrink-0">
+              <Bell className="w-4 h-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-bold text-[#E9A5BE]">
+                {liveToast.notif_type === 'low_stock'
+                  ? t('admin.notifications.lowStockToast')
+                  : t('admin.notifications.newOrderToast')}
+              </p>
+              <p className="text-xs font-semibold text-white mt-0.5">{liveToast.title}</p>
+              <p className="text-[11px] text-[#F5DCE5] mt-0.5">{liveToast.message}</p>
+              <button
+                type="button"
+                onClick={() => handleMarkAsRead(liveToast)}
+                className="mt-2 text-[11px] font-bold underline text-[#E9A5BE] hover:text-white"
+              >
+                {liveToast.notif_type === 'low_stock'
+                  ? t('admin.notifications.viewInventory')
+                  : t('admin.notifications.viewOrders')}
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLiveToast(null)}
+              className="text-white/70 hover:text-white"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* Page Content */}
         <main className="p-6 sm:p-10 flex-1">{children}</main>
