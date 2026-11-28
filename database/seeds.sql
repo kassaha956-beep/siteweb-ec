@@ -10,6 +10,33 @@ INSERT INTO `admins` (`id`, `username`, `email`, `password_hash`, `full_name`, `
 VALUES
 (1, 'admin', 'admin@biyodo.com', '$2a$10$/0YjIF9XuspKZiC4uBZes.4/00bs3TNKuKfINU0VoQLSk9nE3mcbm', 'Directeur BIYODO', 'superadmin', 1)
 ON DUPLICATE KEY UPDATE `username` = VALUES(`username`);
+-- ROLES
+INSERT INTO `roles` (`name`, `description`) VALUES
+('Super Admin','Full access to everything.'),
+('Admin','Manage employees, orders, products, etc.'),
+('Responsable des commandes','Order workflow manager.'),
+('Confirmatrice des commandes','Can confirm/reject orders only.'),
+('Gestionnaire de stock','Inventory management.');
+-- PERMISSIONS (core set – extend as needed)
+INSERT INTO `permissions` (`module`,`action`,`description`) VALUES
+('ORDERS','view','View orders'),
+('ORDERS','view_detail','View order details'),
+('ORDERS','confirm','Confirm orders'),
+('ORDERS','reject','Reject orders'),
+('ORDERS','edit_customer','Edit customer information'),
+('ORDERS','change_status','Change order status'),
+('ORDERS','assign','Assign orders to employees'),
+('PRODUCTS','view','View products'),
+('PRODUCTS','create','Create products'),
+('PRODUCTS','edit','Edit products'),
+('PRODUCTS','delete','Delete products'),
+('EMPLOYEE_MANAGEMENT','view','View employees'),
+('EMPLOYEE_MANAGEMENT','create','Create employees'),
+('EMPLOYEE_MANAGEMENT','edit','Edit employees'),
+('EMPLOYEE_MANAGEMENT','activate','Activate/deactivate employees');
+-- ROLE PERMISSIONS: give Super Admin all permissions
+INSERT INTO `role_permissions` (`role_id`,`permission_id`)
+SELECT r.id, p.id FROM roles r, permissions p WHERE r.name='Super Admin';
 
 -- 2. ALL 58 ALGERIAN WILAYAS
 INSERT INTO `wilayas` (`id`, `code`, `name`, `name_ar`, `delivery_fee`, `estimated_delivery_days`, `is_active`) VALUES
@@ -73,33 +100,50 @@ INSERT INTO `wilayas` (`id`, `code`, `name`, `name_ar`, `delivery_fee`, `estimat
 (58, '58', 'El Meniaa', 'المنيعة', 900.00, '3-5 jours', 1)
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`);
 
--- 3. CATEGORIES
-INSERT INTO `categories` (`id`, `name`, `slug`, `description`, `image_url`, `is_active`) VALUES
-(1, 'Soins du Visage', 'soins-du-visage', 'Nettoyants, lotions, exfoliants et soins quotidiens pour un visage radieux.', 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=600&q=80', 1),
-(2, 'Sérums & Huiles', 'serums-et-huiles', 'Élixirs botaniques concentrés en principes actifs revitalisants.', 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80', 1),
-(3, 'Crèmes & Hydratation', 'cremes-et-hydratation', 'Crèmes nourrissantes et émulsions légères pour sublimer l''élasticité.', 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=600&q=80', 1),
-(4, 'Soins du Corps', 'soins-du-corps', 'Gommages sensoriels, beurres onctueux et huiles satinées pour le corps.', 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=600&q=80', 1),
-(5, 'Parfums & Brumes', 'parfums-et-brumes', 'Brumes florales délicates et fragrances exclusives aux notes envoûtantes.', 'https://images.unsplash.com/photo-1592945403244-b3fbafd7f539?auto=format&fit=crop&w=600&q=80', 1),
-(6, 'Coffrets Cadeaux', 'coffrets-cadeaux', 'Sélections raffinées emballées dans un écrin élégant prêt à offrir.', 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=600&q=80', 1)
-ON DUPLICATE KEY UPDATE `name` = VALUES(`name`);
+-- 3. CATEGORIES (Main body-part categories + product-type subcategories)
+INSERT INTO `categories` (`id`, `parent_id`, `name`, `slug`, `description`, `image_url`, `is_active`) VALUES
+(1, NULL, 'Visage', 'visage', 'Soins complets pour nettoyer, hydrater et sublimer la peau du visage.', '/images/categories/visage.png', 1),
+(2, NULL, 'Corps', 'corps', 'Laits, huiles et gommages sensoriels pour nourrir et lisser le corps.', '/images/categories/corps.png', 1),
+(3, NULL, 'Cheveux', 'cheveux', 'Rituels capillaires fortifiants et réparateurs pour une chevelure éclatante.', '/images/categories/cheveux.png', 1),
+(4, NULL, 'Mains', 'mains', 'Crèmes et soins protecteurs pour des mains douces au quotidien.', '/images/categories/mains.png', 1),
+(5, NULL, 'Pieds', 'pieds', 'Baumes réparateurs et soins apaisants pour le confort des pieds.', '/images/categories/pieds.png', 1),
+(6, NULL, 'Yeux', 'yeux', 'Contours des yeux défatigants, anti-cernes et lissants.', '/images/categories/yeux.png', 1),
+(7, NULL, 'Lèvres', 'levres', 'Baumes nourrissants, gommages et élixirs pour des lèvres sublimées.', '/images/categories/levres.png', 1),
+(8, NULL, 'Jambes', 'jambes', 'Gels fraîcheur, huiles satinées et soins tonifiants pour les jambes.', '/images/categories/jambes.png', 1),
+(9, NULL, 'Cou & Décolleté', 'cou-et-decollete', 'Soins fermeté et éclat ciblés pour le cou et le décolleté.', '/images/categories/decollete.png', 1),
+-- Visage subcategories
+(10, 1, 'Nettoyants', 'visage-nettoyants', 'Mousses, gels et eaux micellaires douces pour le visage.', 'https://images.unsplash.com/photo-1556228722-d0b74051bf3d?auto=format&fit=crop&w=600&q=80', 1),
+(11, 1, 'Sérums', 'visage-serums', 'Élixirs et sérums concentrés en actifs botaniques pour le visage.', 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80', 1),
+(12, 1, 'Crèmes hydratantes', 'visage-cremes-hydratantes', 'Crèmes de jour et de nuit pour une hydratation durable.', 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=600&q=80', 1),
+(13, 1, 'Masques', 'visage-masques', 'Masques purifiants, hydratants et coup d''éclat.', 'https://images.unsplash.com/photo-1596755389378-c31d21fd1273?auto=format&fit=crop&w=600&q=80', 1),
+(14, 1, 'Soins anti-âge', 'visage-soins-anti-age', 'Formules régénérantes et lissantes anti-âge.', 'https://images.unsplash.com/photo-1608248597359-253805b54e8c?auto=format&fit=crop&w=600&q=80', 1),
+-- Corps subcategories
+(15, 2, 'Laits corporels', 'corps-laits-corporels', 'Laits et baumes veloutés pour hydrater le corps.', 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=600&q=80', 1),
+(16, 2, 'Huiles', 'corps-huiles', 'Huiles sèches et huiles précieuses satinées pour le corps.', 'https://images.unsplash.com/photo-1601049541289-9b1b7bbbfe19?auto=format&fit=crop&w=600&q=80', 1),
+(17, 2, 'Gommages', 'corps-gommages', 'Exfoliants sensoriels au sucre, sel marin et noyaux d''argan.', 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?auto=format&fit=crop&w=600&q=80', 1),
+-- Cheveux subcategories
+(18, 3, 'Shampooings', 'cheveux-shampooings', 'Shampooings doux sans sulfates aux extraits botaniques.', 'https://images.unsplash.com/photo-1526045478516-99145907023c?auto=format&fit=crop&w=600&q=80', 1),
+(19, 3, 'Après-shampooings', 'cheveux-apres-shampooings', 'Soins démêlants et nourrissants pour la fibre capillaire.', 'https://images.unsplash.com/photo-1526045478516-99145907023c?auto=format&fit=crop&w=600&q=80', 1),
+(20, 3, 'Masques capillaires', 'cheveux-masques-capillaires', 'Masques réparateurs profonds aux huiles nobles.', 'https://images.unsplash.com/photo-1526045478516-99145907023c?auto=format&fit=crop&w=600&q=80', 1)
+ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `parent_id` = VALUES(`parent_id`);
 
 -- 4. PRODUCTS
 INSERT INTO `products` (`id`, `category_id`, `name`, `slug`, `description`, `short_description`, `price`, `discount_price`, `cost_price`, `stock_quantity`, `sku`, `is_active`, `is_featured`) VALUES
-(1, 2, 'Élixir Botanique Rose Musquée & Vitamine C', 'elixir-botanique-rose-musquee', 'Ce sérum ultra-concentré illumine instantanément le teint, estompe les taches pigmentaires et restaure le film hydrolipidique de la peau grâce à une synergie de rose musquée bio et de vitamine C stabilisée. Texture soyeuse à pénétration rapide sans fini gras.', 'Sérum éclat illuminateur et régénérant anti-âge.', 3900.00, 3400.00, 1800.00, 45, 'BYD-SRM-001', 1, 1),
+(1, 11, 'Élixir Botanique Rose Musquée & Vitamine C', 'elixir-botanique-rose-musquee', 'Ce sérum ultra-concentré illumine instantanément le teint, estompe les taches pigmentaires et restaure le film hydrolipidique de la peau grâce à une synergie de rose musquée bio et de vitamine C stabilisée. Texture soyeuse à pénétration rapide sans fini gras.', 'Sérum éclat illuminateur et régénérant anti-âge.', 3900.00, 3400.00, 1800.00, 45, 'BYD-SRM-001', 1, 1),
 
-(2, 3, 'Crème Velours Hydratation Profonde 24H', 'creme-velours-hydratation-profonde', 'Enrichie en acide hyaluronique multi-moléculaire et en beurre de karité précieux, cette crème réconforte les peaux assoiffées en procurant une sensation de douceur immédiate qui dure toute la journée.', 'Soin nourrissant réconfortant à l''acide hyaluronique pur.', 4200.00, NULL, 2000.00, 30, 'BYD-CRM-002', 1, 1),
+(2, 12, 'Crème Velours Hydratation Profonde 24H', 'creme-velours-hydratation-profonde', 'Enrichie en acide hyaluronique multi-moléculaire et en beurre de karité précieux, cette crème réconforte les peaux assoiffées en procurant une sensation de douceur immédiate qui dure toute la journée.', 'Soin nourrissant réconfortant à l''acide hyaluronique pur.', 4200.00, NULL, 2000.00, 30, 'BYD-CRM-002', 1, 1),
 
-(3, 1, 'Mousse Nettoyante Florale Pivoine & Camomille', 'mousse-nettoyante-florale', 'Une mousse aérienne et ultra-délicate qui démaquille et élimine les impuretés en douceur tout en respectant l''équilibre cutané. Laisse la peau fraîche, apaisée et délicatement parfumée.', 'Mousse nettoyante douce certifiée sans sulfates.', 2400.00, 1990.00, 1100.00, 50, 'BYD-CLN-003', 1, 1),
+(3, 10, 'Mousse Nettoyante Florale Pivoine & Camomille', 'mousse-nettoyante-florale', 'Une mousse aérienne et ultra-délicate qui démaquille et élimine les impuretés en douceur tout en respectant l''équilibre cutané. Laisse la peau fraîche, apaisée et délicatement parfumée.', 'Mousse nettoyante douce certifiée sans sulfates.', 2400.00, 1990.00, 1100.00, 50, 'BYD-CLN-003', 1, 1),
 
-(4, 2, 'Huile Miraculeuse Nuit Réparatrice', 'huile-miraculeuse-nuit', 'Traitement nocturne aux huiles végétales nobles (argan, jojoba et néroli). Agit pendant le sommeil pour booster le renouvellement cellulaire et offrir au réveil un teint repulpé et défatigué.', 'Huile de nuit revitalisante aux 7 actifs botaniques.', 4800.00, 4200.00, 2300.00, 25, 'BYD-OIL-004', 1, 1),
+(4, 14, 'Huile Miraculeuse Nuit Réparatrice', 'huile-miraculeuse-nuit', 'Traitement nocturne aux huiles végétales nobles (argan, jojoba et néroli). Agit pendant le sommeil pour booster le renouvellement cellulaire et offrir au réveil un teint repulpé et défatigué.', 'Huile de nuit revitalisante aux 7 actifs botaniques.', 4800.00, 4200.00, 2300.00, 25, 'BYD-OIL-004', 1, 1),
 
-(5, 1, 'Lotion Tonique Équilibrante Eau de Rose Bio', 'lotion-tonique-rose-bio', 'Distillée à partir de pétales de roses damascena cueillies à l''aube, cette lotion affine le grain de peau, resserre les pores et prépare l''épiderme à recevoir ses soins quotidiens.', 'Tonique clarifiant et tonifiant naturel.', 2100.00, NULL, 950.00, 60, 'BYD-TON-005', 1, 0),
+(5, 10, 'Lotion Tonique Équilibrante Eau de Rose Bio', 'lotion-tonique-rose-bio', 'Distillée à partir de pétales de roses damascena cueillies à l''aube, cette lotion affine le grain de peau, resserre les pores et prépare l''épiderme à recevoir ses soins quotidiens.', 'Tonique clarifiant et tonifiant naturel.', 2100.00, NULL, 950.00, 60, 'BYD-TON-005', 1, 0),
 
-(6, 4, 'Baume Corporel Satiné Fleur d''Oranger & Amande', 'baume-corporel-satine', 'Texture fouettée fondante qui enveloppe le corps d''un voile protecteur et soyeux. Parfum envoûtant de fleur d''oranger ensoleillée.', 'Soin corps ultra-riche nourrissant et lissant.', 3200.00, 2800.00, 1500.00, 40, 'BYD-BDY-006', 1, 1),
+(6, 15, 'Baume Corporel Satiné Fleur d''Oranger & Amande', 'baume-corporel-satine', 'Texture fouettée fondante qui enveloppe le corps d''un voile protecteur et soyeux. Parfum envoûtant de fleur d''oranger ensoleillée.', 'Soin corps ultra-riche nourrissant et lissant.', 3200.00, 2800.00, 1500.00, 40, 'BYD-BDY-006', 1, 1),
 
-(7, 5, 'Brume Parfumée Cheveux & Corps Pêche Blanche', 'brume-parfumee-peche-blanche', 'Une brume rafraîchissante légère enrichie en provitamine B5 pour parfumer subtilement la chevelure et la peau sans les dessécher.', 'Brume aérienne rafraîchissante longue tenue.', 2600.00, NULL, 1200.00, 35, 'BYD-BRM-007', 1, 0),
+(7, 3, 'Brume Parfumée Cheveux & Corps Pêche Blanche', 'brume-parfumee-peche-blanche', 'Une brume rafraîchissante légère enrichie en provitamine B5 pour parfumer subtilement la chevelure et la peau sans les dessécher.', 'Brume aérienne rafraîchissante longue tenue.', 2600.00, NULL, 1200.00, 35, 'BYD-BRM-007', 1, 0),
 
-(8, 6, 'Coffret Rituel Éclat & Sérénité Prestige', 'coffret-rituel-eclat-serenite', 'Le cadeau idéal : regroupe le Sérum Botanique, la Crème Velours et un rouleau de quartz rose véritable, présentés dans une boîte de luxe BIYODO aux finitions dorées.', 'Coffret 3 essentiels beauté avec rouleau de quartz.', 8900.00, 7800.00, 4200.00, 15, 'BYD-BOX-008', 1, 1)
+(8, 14, 'Coffret Rituel Éclat & Sérénité Prestige', 'coffret-rituel-eclat-serenite', 'Le cadeau idéal : regroupe le Sérum Botanique, la Crème Velours et un rouleau de quartz rose véritable, présentés dans une boîte de luxe BIYODO aux finitions dorées.', 'Coffret 3 essentiels beauté avec rouleau de quartz.', 8900.00, 7800.00, 4200.00, 15, 'BYD-BOX-008', 1, 1)
 ON DUPLICATE KEY UPDATE `name` = VALUES(`name`);
 
 -- 5. PRODUCT IMAGES

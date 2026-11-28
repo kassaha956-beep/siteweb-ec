@@ -5,9 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ShieldCheck, Truck, ArrowLeft, CheckCircle2, AlertCircle, ShoppingBag, Lock } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
+import { useLanguage } from '../../context/LanguageContext';
 import { wilayaService, orderService } from '../../services/api';
 
 export default function CheckoutPage() {
+  const { t, lang } = useLanguage();
+  const currency = t('common.currency');
   const router = useRouter();
   const { cartItems, isLoaded, cartSubtotal, appliedCoupon, couponDiscount, clearCart } = useCart();
   const orderCompletedRef = useRef(false);
@@ -70,23 +73,23 @@ export default function CheckoutPage() {
 
     // Validation
     if (!formData.fullName.trim()) {
-      setErrorMessage('Veuillez entrer votre nom et prénom.');
+      setErrorMessage(t('checkout.errName'));
       return;
     }
     if (!formData.phone.trim() || formData.phone.trim().length < 9) {
-      setErrorMessage('Veuillez entrer un numéro de téléphone valide (ex: 0555 12 34 56).');
+      setErrorMessage(t('checkout.errPhone'));
       return;
     }
     if (!formData.wilayaId) {
-      setErrorMessage('Veuillez sélectionner votre wilaya de résidence.');
+      setErrorMessage(t('checkout.errWilaya'));
       return;
     }
     if (!formData.commune.trim()) {
-      setErrorMessage('Veuillez renseigner votre commune ou quartier.');
+      setErrorMessage(t('checkout.errCommune'));
       return;
     }
     if (!formData.address.trim()) {
-      setErrorMessage('Veuillez renseigner votre adresse de livraison exacte.');
+      setErrorMessage(t('checkout.errAddress'));
       return;
     }
 
@@ -130,7 +133,7 @@ export default function CheckoutPage() {
       }
     } catch (err) {
       console.error('Order creation failed:', err);
-      const msg = err.response?.data?.message || 'Une erreur est survenue lors de l\'enregistrement de votre commande. Veuillez réessayer.';
+      const msg = err.response?.data?.message || t('checkout.errGeneric');
       setErrorMessage(msg);
     } finally {
       setSubmitting(false);
@@ -148,13 +151,13 @@ export default function CheckoutPage() {
             className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#54243F] hover:text-[#E9A5BE] mb-3 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Retour au panier</span>
+            <span>{t('checkout.backToCart')}</span>
           </Link>
           <h1 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F]">
-            Finaliser votre Commande
+            {t('checkout.title')}
           </h1>
           <p className="text-xs sm:text-sm text-[#6f6877] mt-1">
-            Commande express sans inscription • Paiement en espèces à la livraison (COD)
+            {t('checkout.subtitle')}
           </p>
         </div>
 
@@ -176,19 +179,19 @@ export default function CheckoutPage() {
                     1
                   </span>
                   <h2 className="font-serif font-bold text-base text-[#54243F]">
-                    Vos Coordonnées de Contact
+                    {t('checkout.step1Title')}
                   </h2>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
-                      Nom et Prénom <span className="text-red-500">*</span>
+                      {t('checkout.fullName')} <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="Ex: Sarah Benali"
+                      placeholder={t('checkout.fullNamePlaceholder')}
                       value={formData.fullName}
                       onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
                       className="w-full px-4 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
@@ -197,18 +200,18 @@ export default function CheckoutPage() {
 
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
-                      Numéro de Téléphone (Mobile) <span className="text-red-500">*</span>
+                      {t('checkout.phone')} <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="tel"
                       required
-                      placeholder="Ex: 0555 12 34 56 ou 0770..."
+                      placeholder={t('checkout.phonePlaceholder')}
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                       className="w-full px-4 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
                     />
                     <p className="text-[10px] text-[#6f6877] mt-1">
-                      Le livreur vous appellera sur ce numéro avant d'effectuer la livraison.
+                      {t('checkout.phoneHint')}
                     </p>
                   </div>
                 </div>
@@ -221,7 +224,7 @@ export default function CheckoutPage() {
                     2
                   </span>
                   <h2 className="font-serif font-bold text-base text-[#54243F]">
-                    Adresse de Livraison en Algérie
+                    {t('checkout.step2Title')}
                   </h2>
                 </div>
 
@@ -229,7 +232,7 @@ export default function CheckoutPage() {
                   {/* Wilaya selector */}
                   <div>
                     <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
-                      Wilaya <span className="text-red-500">*</span>
+                      {t('checkout.wilaya')} <span className="text-red-500">*</span>
                     </label>
                     {loadingWilayas ? (
                       <div className="h-10 bg-gray-100 rounded-xl animate-pulse" />
@@ -240,10 +243,10 @@ export default function CheckoutPage() {
                         onChange={handleWilayaChange}
                         className="w-full px-3.5 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F]"
                       >
-                        <option value="">Sélectionnez votre Wilaya</option>
+                        <option value="">{t('checkout.selectWilaya')}</option>
                         {wilayas.map((w) => (
                           <option key={w.id} value={w.id}>
-                            {w.code} - {w.name} ({parseFloat(w.delivery_fee).toLocaleString()} DA)
+                            {w.code} - {lang === 'ar' && w.name_ar ? w.name_ar : w.name} ({parseFloat(w.delivery_fee).toLocaleString()} {currency})
                           </option>
                         ))}
                       </select>
@@ -253,12 +256,12 @@ export default function CheckoutPage() {
                   {/* Commune */}
                   <div>
                     <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
-                      Commune / Daïra <span className="text-red-500">*</span>
+                      {t('checkout.commune')} <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
                       required
-                      placeholder="Ex: Bab Ezzouar, Kouba, Es-Senia..."
+                      placeholder={t('checkout.communePlaceholder')}
                       value={formData.commune}
                       onChange={(e) => setFormData({ ...formData, commune: e.target.value })}
                       className="w-full px-4 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
@@ -268,12 +271,12 @@ export default function CheckoutPage() {
                   {/* Detailed Address */}
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
-                      Adresse Complète (Rue, Bâtiment, Étage) <span className="text-red-500">*</span>
+                      {t('checkout.address')} <span className="text-red-500">*</span>
                     </label>
                     <textarea
                       required
                       rows={2}
-                      placeholder="Ex: Cité 500 logements, Bâtiment B2, Étage 3..."
+                      placeholder={t('checkout.addressPlaceholder')}
                       value={formData.address}
                       onChange={(e) => setFormData({ ...formData, address: e.target.value })}
                       className="w-full px-4 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
@@ -283,11 +286,11 @@ export default function CheckoutPage() {
                   {/* Notes */}
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
-                      Remarques ou instructions de livraison (Optionnel)
+                      {t('checkout.notes')}
                     </label>
                     <input
                       type="text"
-                      placeholder="Ex: Préférer une livraison en matinée, sonner à l'interphone..."
+                      placeholder={t('checkout.notesPlaceholder')}
                       value={formData.orderNotes}
                       onChange={(e) => setFormData({ ...formData, orderNotes: e.target.value })}
                       className="w-full px-4 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
@@ -303,7 +306,7 @@ export default function CheckoutPage() {
                     3
                   </span>
                   <h2 className="font-serif font-bold text-base text-[#54243F]">
-                    Mode de Règlement
+                    {t('checkout.step3Title')}
                   </h2>
                 </div>
 
@@ -313,13 +316,13 @@ export default function CheckoutPage() {
                   </div>
                   <div>
                     <h4 className="font-bold text-xs text-[#54243F] flex items-center gap-2">
-                      <span>Paiement à la Livraison (Cash on Delivery)</span>
+                      <span>{t('checkout.codTitle')}</span>
                       <span className="bg-[#E9A5BE] text-[#54243F] text-[10px] px-2 py-0.5 rounded-full font-bold">
-                        100% Sécurisé
+                        {t('checkout.codBadge')}
                       </span>
                     </h4>
                     <p className="text-[11px] text-[#6f6877] mt-1 leading-relaxed">
-                      Vous payez directement en espèces au livreur après réception et vérification de votre colis.
+                      {t('checkout.codDesc')}
                     </p>
                   </div>
                 </div>
@@ -330,7 +333,7 @@ export default function CheckoutPage() {
             <div className="lg:col-span-5">
               <div className="bg-white rounded-[2rem] border border-[#F5DCE5] card-shadow p-6 sm:p-8 sticky top-28 space-y-6">
                 <h2 className="font-serif font-bold text-base text-[#54243F] pb-3 border-b border-[#F5DCE5]">
-                  Détail de votre Commande ({cartItems.length} article{cartItems.length > 1 ? 's' : ''})
+                  {t('checkout.summaryTitle', { count: cartItems.length })}
                 </h2>
 
                 {/* Items scroll list */}
@@ -348,12 +351,12 @@ export default function CheckoutPage() {
                             {item.name}
                           </p>
                           <p className="text-[#6f6877] text-[11px]">
-                            Quantité : <strong>{item.quantity}</strong> × {item.price.toLocaleString()} DA
+                            {t('checkout.quantityLabel')} <strong>{item.quantity}</strong> × {item.price.toLocaleString()} {currency}
                           </p>
                         </div>
                       </div>
                       <span className="font-bold text-[#54243F] whitespace-nowrap">
-                        {(item.price * item.quantity).toLocaleString()} DA
+                        {(item.price * item.quantity).toLocaleString()} {currency}
                       </span>
                     </div>
                   ))}
@@ -362,41 +365,41 @@ export default function CheckoutPage() {
                 {/* Price Calculations */}
                 <div className="pt-4 border-t border-[#F5DCE5] space-y-2.5 text-xs">
                   <div className="flex justify-between text-[#6f6877]">
-                    <span>Sous-total articles :</span>
+                    <span>{t('checkout.itemsSubtotal')}</span>
                     <span className="font-semibold text-[#54243F]">
-                      {cartSubtotal.toLocaleString()} DA
+                      {cartSubtotal.toLocaleString()} {currency}
                     </span>
                   </div>
 
                   {appliedCoupon && (
                     <div className="flex justify-between text-emerald-700 font-semibold">
-                      <span>Code promo ({appliedCoupon.code}) :</span>
-                      <span>-{couponDiscount.toLocaleString()} DA</span>
+                      <span>{t('checkout.promoLabel', { code: appliedCoupon.code })}</span>
+                      <span>-{couponDiscount.toLocaleString()} {currency}</span>
                     </div>
                   )}
 
                   <div className="flex justify-between text-[#6f6877]">
                     <span className="flex items-center gap-1">
                       <Truck className="w-3.5 h-3.5 text-[#54243F]" />
-                      <span>Livraison ({selectedWilaya ? selectedWilaya.name : 'Wilaya'}) :</span>
+                      <span>{t('checkout.deliveryLabel', { wilaya: selectedWilaya ? (lang === 'ar' && selectedWilaya.name_ar ? selectedWilaya.name_ar : selectedWilaya.name) : t('checkout.wilaya') })}</span>
                     </span>
                     <span className="font-semibold text-[#54243F]">
-                      {selectedWilaya ? `${deliveryFee.toLocaleString()} DA` : '0 DA'}
+                      {selectedWilaya ? `${deliveryFee.toLocaleString()} ${currency}` : `0 ${currency}`}
                     </span>
                   </div>
 
                   {selectedWilaya && selectedWilaya.estimated_delivery_days && (
-                    <p className="text-[10px] text-[#6f6877] italic text-right">
-                      Délai estimé : {selectedWilaya.estimated_delivery_days}
+                    <p className="text-[10px] text-[#6f6877] italic text-end">
+                      {t('checkout.estimatedDelay', { days: selectedWilaya.estimated_delivery_days })}
                     </p>
                   )}
 
                   <div className="pt-3 border-t border-[#F5DCE5] flex justify-between items-baseline">
                     <span className="font-serif font-bold text-base text-[#54243F]">
-                      Total Final à Payer :
+                      {t('checkout.finalTotal')}
                     </span>
                     <span className="font-bold text-2xl text-[#54243F]">
-                      {finalTotal.toLocaleString()} DA
+                      {finalTotal.toLocaleString()} {currency}
                     </span>
                   </div>
                 </div>
@@ -408,11 +411,11 @@ export default function CheckoutPage() {
                   className="w-full bg-[#54243F] hover:bg-[#431a32] text-white py-4 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-all disabled:opacity-50"
                 >
                   <Lock className="w-4 h-4" />
-                  <span>{submitting ? 'Validation en cours...' : 'Confirmer ma Commande'}</span>
+                  <span>{submitting ? t('checkout.submitting') : t('checkout.confirmOrder')}</span>
                 </button>
 
                 <p className="text-[11px] text-[#6f6877] text-center leading-relaxed">
-                  En confirmant, vous acceptez de régler le montant à la livraison. Notre équipe vous contactera pour valider l'expédition.
+                  {t('checkout.termsNote')}
                 </p>
               </div>
             </div>

@@ -4,8 +4,11 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { PackageCheck, Search, Truck, Clock, CheckCircle2, AlertCircle, Phone, MapPin, Calendar } from 'lucide-react';
 import { orderService } from '../../services/api';
+import { useLanguage } from '../../context/LanguageContext';
 
 function TrackContent() {
+  const { t, lang } = useLanguage();
+  const currency = t('common.currency');
   const searchParams = useSearchParams();
   const initialRef = searchParams.get('ref') || '';
 
@@ -18,7 +21,7 @@ function TrackContent() {
   const handleTrack = async (e) => {
     e.preventDefault();
     if (!reference.trim() || !phone.trim()) {
-      setError('Veuillez renseigner votre référence de commande et votre numéro de téléphone.');
+      setError(t('track.missingFields'));
       return;
     }
 
@@ -35,7 +38,7 @@ function TrackContent() {
       console.error(err);
       setError(
         err.response?.data?.message ||
-        'Aucune commande trouvée avec ces identifiants. Vérifiez votre référence et numéro de téléphone.'
+        t('track.notFound')
       );
     } finally {
       setLoading(false);
@@ -43,13 +46,7 @@ function TrackContent() {
   };
 
   // Status mapping
-  const statusSteps = [
-    { key: 'pending', label: 'En attente', desc: 'Commande enregistrée' },
-    { key: 'confirmed', label: 'Confirmée', desc: 'Validée par notre équipe' },
-    { key: 'processing', label: 'En préparation', desc: 'Mise en boîte soignée' },
-    { key: 'shipped', label: 'Expédiée', desc: 'Remise au livreur' },
-    { key: 'delivered', label: 'Livrée', desc: 'Colis remis au client' },
-  ];
+  const statusSteps = Array.isArray(t('track.steps')) ? t('track.steps') : [];
 
   const getStatusIndex = (currentStatus) => {
     if (currentStatus === 'cancelled') return -1;
@@ -65,10 +62,10 @@ function TrackContent() {
             <PackageCheck className="w-8 h-8" />
           </div>
           <h1 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F]">
-            Suivre l'État de votre Commande
+            {t('track.title')}
           </h1>
           <p className="text-xs sm:text-sm text-[#6f6877] max-w-md mx-auto">
-            Consultez en temps réel l'avancement de votre livraison dans l'une des 58 wilayas.
+            {t('track.subtitle')}
           </p>
         </div>
 
@@ -77,12 +74,12 @@ function TrackContent() {
           <form onSubmit={handleTrack} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
-                Référence de commande
+                {t('track.refLabel')}
               </label>
               <input
                 type="text"
                 required
-                placeholder="Ex: BYD-20261123-ABCD"
+                placeholder={t('track.refPlaceholder')}
                 value={reference}
                 onChange={(e) => setReference(e.target.value)}
                 className="w-full px-4 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F] uppercase font-mono"
@@ -91,12 +88,12 @@ function TrackContent() {
 
             <div>
               <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
-                Numéro de téléphone utilisé lors de l'achat
+                {t('track.phoneLabel')}
               </label>
               <input
                 type="tel"
                 required
-                placeholder="Ex: 0555 12 34 56"
+                placeholder={t('track.phonePlaceholder')}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="w-full px-4 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
@@ -116,7 +113,7 @@ function TrackContent() {
               className="w-full bg-[#54243F] hover:bg-[#431a32] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-all disabled:opacity-50"
             >
               <Search className="w-4 h-4" />
-              <span>{loading ? 'Recherche en cours...' : 'Rechercher ma commande'}</span>
+              <span>{loading ? t('track.searching') : t('track.searchBtn')}</span>
             </button>
           </form>
         </div>
@@ -127,23 +124,23 @@ function TrackContent() {
             {/* Order Status Header */}
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-6 border-b border-[#F5DCE5] gap-4">
               <div>
-                <span className="text-xs text-[#6f6877]">Référence :</span>
+                <span className="text-xs text-[#6f6877]">{t('track.reference')}</span>
                 <h2 className="text-xl font-serif font-bold text-[#54243F]">
                   {order.order_reference}
                 </h2>
                 <p className="text-xs text-[#6f6877] mt-0.5 flex items-center gap-1.5">
                   <Calendar className="w-3.5 h-3.5 text-[#E9A5BE]" />
-                  <span>Commandé le {new Date(order.created_at).toLocaleDateString('fr-FR')}</span>
+                  <span>{t('track.orderedOn', { date: new Date(order.created_at).toLocaleDateString(lang === 'ar' ? 'ar-DZ' : lang === 'en' ? 'en-US' : 'fr-FR') })}</span>
                 </p>
               </div>
 
-              <div className="text-left sm:text-right">
-                <span className="text-xs text-[#6f6877]">Total :</span>
+              <div className="text-start sm:text-end">
+                <span className="text-xs text-[#6f6877]">{t('track.total')}</span>
                 <p className="text-2xl font-bold text-[#54243F]">
-                  {parseFloat(order.total_amount).toLocaleString()} DA
+                  {parseFloat(order.total_amount).toLocaleString()} {currency}
                 </p>
                 <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full border border-emerald-200">
-                  Paiement à la livraison
+                  {t('track.cod')}
                 </span>
               </div>
             </div>
@@ -153,14 +150,14 @@ function TrackContent() {
               <div className="p-4 bg-red-50 border border-red-200 rounded-2xl text-xs text-red-700 flex items-center gap-3">
                 <AlertCircle className="w-5 h-5 text-red-600 shrink-0" />
                 <div>
-                  <strong>Commande Annulée :</strong> Cette commande a été annulée. Pour toute réclamation, contactez notre service client.
+                  <strong>{t('track.cancelledTitle')}</strong> {t('track.cancelledDesc')}
                 </div>
               </div>
             ) : (
               /* Step-by-step progress timeline */
               <div className="py-4">
                 <h3 className="font-serif font-bold text-sm text-[#54243F] mb-6">
-                  Progression de la Livraison
+                  {t('track.progressTitle')}
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-5 gap-4 relative">
                   {statusSteps.map((step, idx) => {
@@ -202,26 +199,26 @@ function TrackContent() {
               <div className="space-y-1.5">
                 <span className="font-bold text-[#54243F] flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-[#E9A5BE]" />
-                  <span>Destination :</span>
+                  <span>{t('track.destination')}</span>
                 </span>
                 <p className="text-[#343039]">{order.full_name}</p>
                 <p className="text-[#6f6877]">
-                  {order.address}, {order.commune}, Wilaya de {order.wilaya_name}
+                  {order.address}, {order.commune}, {t('track.wilayaPrefix', { name: order.wilaya_name })}
                 </p>
               </div>
 
               <div className="space-y-1.5">
                 <span className="font-bold text-[#54243F] flex items-center gap-1.5">
                   <Truck className="w-3.5 h-3.5 text-[#E9A5BE]" />
-                  <span>Expédition :</span>
+                  <span>{t('track.shipping')}</span>
                 </span>
-                <p className="text-[#343039]">{order.courier_name || 'Livraison à Domicile'}</p>
+                <p className="text-[#343039]">{order.courier_name || t('track.homeDelivery')}</p>
                 {order.tracking_number && (
-                  <p className="text-[#6f6877]">N° Suivi : {order.tracking_number}</p>
+                  <p className="text-[#6f6877]">{t('track.trackingNumber', { num: order.tracking_number })}</p>
                 )}
                 {order.delivered_at && (
                   <p className="text-emerald-700 font-semibold">
-                    Livrée le {new Date(order.delivered_at).toLocaleDateString('fr-FR')}
+                    {t('track.deliveredOn', { date: new Date(order.delivered_at).toLocaleDateString(lang === 'ar' ? 'ar-DZ' : lang === 'en' ? 'en-US' : 'fr-FR') })}
                   </p>
                 )}
               </div>
@@ -231,7 +228,7 @@ function TrackContent() {
             {order.items && order.items.length > 0 && (
               <div className="space-y-3 pt-2">
                 <h4 className="font-serif font-bold text-sm text-[#54243F]">
-                  Articles de la commande
+                  {t('track.itemsTitle')}
                 </h4>
                 <div className="divide-y divide-[#F5DCE5] border border-[#F5DCE5] rounded-2xl overflow-hidden bg-white">
                   {order.items.map((item) => (
@@ -244,11 +241,11 @@ function TrackContent() {
                         />
                         <div>
                           <p className="font-bold text-[#54243F]">{item.product_name}</p>
-                          <p className="text-[#6f6877]">Qté : {item.quantity}</p>
+                          <p className="text-[#6f6877]">{t('track.qty', { qty: item.quantity })}</p>
                         </div>
                       </div>
                       <span className="font-bold text-[#54243F]">
-                        {parseFloat(item.total_price).toLocaleString()} DA
+                        {parseFloat(item.total_price).toLocaleString()} {currency}
                       </span>
                     </div>
                   ))}

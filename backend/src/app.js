@@ -17,6 +17,7 @@ const inventoryRoutes = require('./routes/inventoryRoutes');
 const wilayaRoutes = require('./routes/wilayaRoutes');
 const couponRoutes = require('./routes/couponRoutes');
 const statisticsRoutes = require('./routes/statisticsRoutes');
+const workerRoutes = require('./routes/workerRoutes');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -72,6 +73,7 @@ app.use('/api/admin/inventory', inventoryRoutes);
 app.use('/api/wilayas', wilayaRoutes);
 app.use('/api/coupons', couponRoutes);
 app.use('/api/admin/statistics', statisticsRoutes);
+app.use('/api/admin/workers', workerRoutes);
 
 // Error Handling
 app.use(notFoundHandler);

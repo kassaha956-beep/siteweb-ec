@@ -2,15 +2,18 @@
 
 import React from 'react';
 import { Phone, Mail, Instagram, Facebook, Sparkles } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function AnnouncementBar() {
+  const { t } = useLanguage();
+
   return (
     <div className="bg-[#54243F] text-[#FFF9F7] text-xs py-2 px-4 transition-all">
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-2">
         <div className="flex items-center gap-2">
           <Sparkles className="w-3.5 h-3.5 text-[#E9A5BE] animate-pulse" />
           <span className="font-medium tracking-wide">
-            Livraison Express disponible dans les <strong className="text-[#E9A5BE]">58 Wilayas</strong> | Paiement à la livraison
+            {t('announcement.shippingPrefix')} <strong className="text-[#E9A5BE]">{t('announcement.wilayasCount')}</strong> | {t('announcement.cod')}
           </span>
         </div>
 

@@ -1,4 +1,5 @@
 import '../styles/globals.css';
+import { LanguageProvider } from '../context/LanguageContext';
 import { CartProvider } from '../context/CartContext';
 import AnnouncementBar from '../components/AnnouncementBar';
 import Navbar from '../components/Navbar';
@@ -12,15 +13,17 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="fr">
+    <html lang="fr" dir="ltr">
       <body className="min-h-screen flex flex-col bg-[#FFF9F7] text-[#343039]">
-        <CartProvider>
-          <AnnouncementBar />
-          <Navbar />
-          <CartDrawer />
-          <main className="flex-grow">{children}</main>
-          <Footer />
-        </CartProvider>
+        <LanguageProvider>
+          <CartProvider>
+            <AnnouncementBar />
+            <Navbar />
+            <CartDrawer />
+            <main className="flex-grow">{children}</main>
+            <Footer />
+          </CartProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

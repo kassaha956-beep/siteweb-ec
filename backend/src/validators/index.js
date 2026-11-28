@@ -21,6 +21,7 @@ const productSchema = z.object({
 });
 
 const categorySchema = z.object({
+  parent_id: z.coerce.number().int().positive().nullable().optional(),
   name: z.string().min(2, 'Le nom de la catégorie est obligatoire').max(120),
   description: z.string().optional().nullable(),
   image_url: z.string().optional().nullable(),
@@ -66,6 +67,28 @@ const wilayaUpdateSchema = z.object({
   is_active: z.coerce.boolean(),
 });
 
+const workerCreateSchema = z.object({
+  username: z.string().trim().min(2, "Le nom d'utilisateur doit contenir au moins 2 caractères").max(60),
+  email: z.string().trim().email('Adresse email invalide').max(120),
+  password: z.string().min(6, 'Le mot de passe doit contenir au moins 6 caractères'),
+  full_name: z.string().trim().min(2, 'Le nom complet doit contenir au moins 2 caractères').max(120),
+  role_id: z.coerce.number().int().positive().nullable().optional(),
+  role: z.enum(['operator', 'manager', 'supervisor']).default('operator'),
+  is_active: z.coerce.boolean().default(true),
+  permission_ids: z.array(z.coerce.number().int().positive()).optional().default([]),
+});
+
+const workerUpdateSchema = z.object({
+  username: z.string().trim().min(2, "Le nom d'utilisateur doit contenir au moins 2 caractères").max(60),
+  email: z.string().trim().email('Adresse email invalide').max(120),
+  password: z.string().min(6, 'Le mot de passe doit contenir au moins 6 caractères').optional().or(z.literal('')),
+  full_name: z.string().trim().min(2, 'Le nom complet doit contenir au moins 2 caractères').max(120),
+  role_id: z.coerce.number().int().positive().nullable().optional(),
+  role: z.enum(['operator', 'manager', 'supervisor']).default('operator'),
+  is_active: z.coerce.boolean().default(true),
+  permission_ids: z.array(z.coerce.number().int().positive()).optional().default([]),
+});
+
 module.exports = {
   adminLoginSchema,
   productSchema,
@@ -74,4 +97,6 @@ module.exports = {
   couponSchema,
   inventoryAdjustSchema,
   wilayaUpdateSchema,
+  workerCreateSchema,
+  workerUpdateSchema,
 };

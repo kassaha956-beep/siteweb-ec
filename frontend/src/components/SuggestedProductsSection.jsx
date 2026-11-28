@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Sparkles } from 'lucide-react';
 import ProductCard from './ProductCard';
 import { productService } from '../services/api';
+import { useLanguage } from '../context/LanguageContext';
 
 /**
  * Displays purchase-based and complementary product recommendations.
@@ -12,11 +13,14 @@ export default function SuggestedProductsSection({
   productIds = [],
   initialProducts = null,
   allowEmptyAnchor = false,
-  title = 'Vous Aimerez Aussi',
-  subtitle = 'Des soins sélectionnés selon les achats associés et votre rituel.',
+  title,
+  subtitle,
   limit = 4,
   className = '',
 }) {
+  const { t } = useLanguage();
+  const resolvedTitle = title || t('suggested.defaultTitle');
+  const resolvedSubtitle = subtitle !== undefined ? subtitle : t('suggested.defaultSubtitle');
   const [suggestions, setSuggestions] = useState(Array.isArray(initialProducts) ? initialProducts : []);
   const [loading, setLoading] = useState(
     !Array.isArray(initialProducts) && (productIds.length > 0 || allowEmptyAnchor)
@@ -71,13 +75,13 @@ export default function SuggestedProductsSection({
         <div className="space-y-1.5">
           <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-widest text-[#E9A5BE]">
             <Sparkles className="w-3.5 h-3.5" />
-            <span>Recommandations personnalisées</span>
+            <span>{t('suggested.eyebrow')}</span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#54243F]">
-            {title}
+            {resolvedTitle}
           </h2>
-          {subtitle && (
-            <p className="text-xs sm:text-sm text-[#6f6877]">{subtitle}</p>
+          {resolvedSubtitle && (
+            <p className="text-xs sm:text-sm text-[#6f6877]">{resolvedSubtitle}</p>
           )}
         </div>
 

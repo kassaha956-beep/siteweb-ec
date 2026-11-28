@@ -2,8 +2,10 @@
 
 import React, { useState } from 'react';
 import { Phone, Mail, MapPin, Send, CheckCircle2 } from 'lucide-react';
+import { useLanguage } from '../../context/LanguageContext';
 
 export default function ContactPage() {
+  const { t } = useLanguage();
   const [submitted, setSubmitted] = useState(false);
   const [formData, setFormData] = useState({ name: '', phone: '', email: '', message: '' });
 
@@ -17,13 +19,13 @@ export default function ContactPage() {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         <div className="text-center space-y-3 max-w-2xl mx-auto">
           <span className="text-xs font-bold uppercase tracking-widest text-[#E9A5BE]">
-            Service Clientèle Algérie
+            {t('contact.eyebrow')}
           </span>
           <h1 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F]">
-            Contactez la Maison BIYODO
+            {t('contact.title')}
           </h1>
           <p className="text-xs sm:text-sm text-[#6f6877]">
-            Notre équipe de conseillères beauté est à votre entière disposition pour toute question sur nos soins ou vos commandes.
+            {t('contact.subtitle')}
           </p>
         </div>
 
@@ -32,7 +34,7 @@ export default function ContactPage() {
           <div className="lg:col-span-5 space-y-6">
             <div className="bg-white p-6 sm:p-8 rounded-3xl border border-[#F5DCE5] card-shadow space-y-6">
               <h2 className="font-serif font-bold text-lg text-[#54243F] pb-3 border-b border-[#F5DCE5]">
-                Nos Points de Contact
+                {t('contact.infoTitle')}
               </h2>
 
               <div className="space-y-5 text-xs text-[#343039]">
@@ -41,9 +43,9 @@ export default function ContactPage() {
                     <Phone className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-[#54243F]">Assistance Téléphonique</h3>
+                    <h3 className="font-bold text-[#54243F]">{t('contact.phoneTitle')}</h3>
                     <p className="text-[#6f6877] mt-0.5">+213 555 12 34 56</p>
-                    <p className="text-[10px] text-[#6f6877]">Du Samedi au Jeudi : 9h00 - 18h00</p>
+                    <p className="text-[10px] text-[#6f6877]">{t('contact.phoneHours')}</p>
                   </div>
                 </div>
 
@@ -52,9 +54,9 @@ export default function ContactPage() {
                     <Mail className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-[#54243F]">Courriel Officiel</h3>
+                    <h3 className="font-bold text-[#54243F]">{t('contact.emailTitle')}</h3>
                     <p className="text-[#6f6877] mt-0.5">contact@biyodo.com</p>
-                    <p className="text-[10px] text-[#6f6877]">Réponse sous 24 heures</p>
+                    <p className="text-[10px] text-[#6f6877]">{t('contact.emailDelay')}</p>
                   </div>
                 </div>
 
@@ -63,8 +65,8 @@ export default function ContactPage() {
                     <MapPin className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-[#54243F]">Bureaux & Showrooms</h3>
-                    <p className="text-[#6f6877] mt-0.5">Alger Centre & Oran, Algérie</p>
+                    <h3 className="font-bold text-[#54243F]">{t('contact.officeTitle')}</h3>
+                    <p className="text-[#6f6877] mt-0.5">{t('contact.officeLocation')}</p>
                   </div>
                 </div>
               </div>
@@ -78,27 +80,27 @@ export default function ContactPage() {
                 <div className="text-center py-12 space-y-4">
                   <CheckCircle2 className="w-12 h-12 text-emerald-600 mx-auto" />
                   <h3 className="font-serif font-bold text-xl text-[#54243F]">
-                    Message Envoyé avec Succès !
+                    {t('contact.sentTitle')}
                   </h3>
                   <p className="text-xs text-[#6f6877] max-w-sm mx-auto">
-                    Merci de nous avoir contactés. Notre équipe vous répondra par téléphone ou par email dans les meilleurs délais.
+                    {t('contact.sentDesc')}
                   </p>
                 </div>
               ) : (
                 <form onSubmit={handleSubmit} className="space-y-4">
                   <h2 className="font-serif font-bold text-lg text-[#54243F] mb-4">
-                    Envoyez-nous un message
+                    {t('contact.formTitle')}
                   </h2>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-[#54243F] mb-1">
-                        Nom complet
+                        {t('contact.nameLabel')}
                       </label>
                       <input
                         type="text"
                         required
-                        placeholder="Votre nom"
+                        placeholder={t('contact.namePlaceholder')}
                         value={formData.name}
                         onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                         className="w-full px-4 py-2.5 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
@@ -106,7 +108,7 @@ export default function ContactPage() {
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-[#54243F] mb-1">
-                        Téléphone
+                        {t('contact.phoneLabel')}
                       </label>
                       <input
                         type="tel"
@@ -121,7 +123,7 @@ export default function ContactPage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-[#54243F] mb-1">
-                      Email (Optionnel)
+                      {t('contact.emailLabel')}
                     </label>
                     <input
                       type="email"
@@ -134,12 +136,12 @@ export default function ContactPage() {
 
                   <div>
                     <label className="block text-xs font-semibold text-[#54243F] mb-1">
-                      Votre Message
+                      {t('contact.messageLabel')}
                     </label>
                     <textarea
                       required
                       rows={4}
-                      placeholder="Posez-nous vos questions..."
+                      placeholder={t('contact.messagePlaceholder')}
                       value={formData.message}
                       onChange={(e) => setFormData({ ...formData, message: e.target.value })}
                       className="w-full px-4 py-2.5 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
@@ -151,7 +153,7 @@ export default function ContactPage() {
                     className="w-full bg-[#54243F] hover:bg-[#431a32] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-md transition-all"
                   >
                     <Send className="w-3.5 h-3.5" />
-                    <span>Envoyer le Message</span>
+                    <span>{t('contact.sendBtn')}</span>
                   </button>
                 </form>
               )}

@@ -5,9 +5,12 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { ShoppingBag, Eye, Star, Sparkles } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function ProductCard({ product }) {
   const { addToCart } = useCart();
+  const { t } = useLanguage();
+  const currency = t('common.currency');
 
   const price = parseFloat(product.price);
   const discountPrice = product.discount_price ? parseFloat(product.discount_price) : null;
@@ -40,7 +43,7 @@ export default function ProductCard({ product }) {
           )}
           {product.is_featured === 1 && (
             <span className="bg-[#54243F] text-[#FFF9F7] font-semibold text-[10px] px-2.5 py-0.5 rounded-full shadow-sm">
-              Coup de Cœur
+              {t('product.featured')}
             </span>
           )}
           {product.suggestion_reason && (
@@ -54,7 +57,7 @@ export default function ProductCard({ product }) {
         {isOutOfStock && (
           <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] flex items-center justify-center z-20">
             <span className="bg-[#54243F] text-white text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded-xl shadow-md">
-              Épuisé
+              {t('product.outOfStock')}
             </span>
           </div>
         )}
@@ -63,7 +66,7 @@ export default function ProductCard({ product }) {
         <Link
           href={`/product/${product.slug || product.id}`}
           className="absolute bottom-3 right-3 p-2 bg-white/90 backdrop-blur-sm text-[#54243F] rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-[#54243F] hover:text-white"
-          aria-label="Voir le produit"
+          aria-label={t('product.quickView')}
         >
           <Eye className="w-4 h-4" />
         </Link>
@@ -99,11 +102,11 @@ export default function ProductCard({ product }) {
           {/* Price */}
           <div className="flex items-baseline gap-2 mb-4">
             <span className="text-lg font-bold text-[#54243F]">
-              {(isDiscounted ? discountPrice : price).toLocaleString()} DA
+              {(isDiscounted ? discountPrice : price).toLocaleString()} {currency}
             </span>
             {isDiscounted && (
               <span className="text-xs text-[#6f6877] line-through">
-                {price.toLocaleString()} DA
+                {price.toLocaleString()} {currency}
               </span>
             )}
           </div>
@@ -119,7 +122,7 @@ export default function ProductCard({ product }) {
             }`}
           >
             <ShoppingBag className="w-3.5 h-3.5" />
-            <span>{isOutOfStock ? 'Rupture de stock' : 'Ajouter au Panier'}</span>
+            <span>{isOutOfStock ? t('product.outOfStockCta') : t('product.addToCart')}</span>
           </button>
         </div>
       </div>

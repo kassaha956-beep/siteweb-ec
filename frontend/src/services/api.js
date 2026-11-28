@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5002/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -79,6 +79,13 @@ export const adminService = {
   getOverview: () => api.get('/admin/statistics/overview'),
   getSalesReports: (params) => api.get('/admin/statistics/sales', { params }),
   getProductReports: () => api.get('/admin/statistics/products'),
+
+  // Workers
+  getWorkerMeta: () => api.get('/admin/workers/meta'),
+  getWorkers: () => api.get('/admin/workers'),
+  createWorker: (data) => api.post('/admin/workers', data),
+  updateWorker: (id, data) => api.put(`/admin/workers/${id}`, data),
+  deleteWorker: (id) => api.delete(`/admin/workers/${id}`),
 };
 
 export default api;

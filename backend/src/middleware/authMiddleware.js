@@ -24,6 +24,44 @@ async function requireAdminAuth(req, res, next) {
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET || 'biyodo_super_secret_jwt_key_2026_xyz!#secure');
 
+    if (decoded.userType === 'worker') {
+      const [workers] = await pool.query(
+        `SELECT w.id, w.username, w.email, w.full_name, w.role, w.role_id,
+                r.name AS role_name, w.is_active
+         FROM workers w
+         LEFT JOIN roles r ON w.role_id = r.id
+         WHERE w.id = ?`,
+        [decoded.id]
+      );
+
+      if (workers.length === 0 || !workers[0].is_active) {
+        return res.status(401).json({
+          success: false,
+          message: 'Compte employé inactif ou introuvable.',
+        });
+      }
+
+      const [permRows] = await pool.query(
+        `SELECT DISTINCT p.module, p.action
+         FROM worker_permissions wp
+         JOIN permissions p ON wp.permission_id = p.id
+         WHERE wp.worker_id = ?`,
+        [workers[0].id]
+      );
+
+      req.admin = {
+        id: workers[0].id,
+        username: workers[0].username,
+        email: workers[0].email,
+        full_name: workers[0].full_name,
+        role: workers[0].role_name || workers[0].role,
+        userType: 'worker',
+        is_active: workers[0].is_active,
+        permissions: permRows.map((p) => `${p.module}:${p.action}`),
+      };
+      return next();
+    }
+
     const [admins] = await pool.query(
       'SELECT id, username, email, full_name, role, is_active FROM admins WHERE id = ?',
       [decoded.id]
@@ -36,7 +74,11 @@ async function requireAdminAuth(req, res, next) {
       });
     }
 
-    req.admin = admins[0];
+    req.admin = {
+      ...admins[0],
+      userType: 'admin',
+      permissions: ['*'],
+    };
     next();
   } catch (err) {
     return res.status(401).json({
@@ -46,6 +88,23 @@ async function requireAdminAuth(req, res, next) {
   }
 }
 
+function requirePermission(moduleName, actionName) {
+  return (req, res, next) => {
+    if (!req.admin) {
+      return res.status(401).json({ success: false, message: 'Non authentifié.' });
+    }
+    const perms = req.admin.permissions || [];
+    if (perms.includes('*') || perms.includes(`${moduleName}:${actionName}`)) {
+      return next();
+    }
+    return res.status(403).json({
+      success: false,
+      message: "Vous n'avez pas la permission requise pour cette action.",
+    });
+  };
+}
+
 module.exports = {
   requireAdminAuth,
+  requirePermission,
 };

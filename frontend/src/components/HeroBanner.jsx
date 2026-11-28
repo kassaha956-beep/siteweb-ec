@@ -3,42 +3,34 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLanguage } from '../context/LanguageContext';
 
-const slides = [
+const slideMeta = [
   {
     id: 1,
-    tag: 'Nouvelle Collection Botanique',
-    title: 'L\'Art des Soins Purs & Éléments Naturels',
-    subtitle: 'Révélez l\'éclat naturel de votre peau avec nos élixirs formulés à partir d\'extraits floraux précieux et d\'actifs régénérants.',
-    cta: 'Découvrir la Collection',
     href: '/shop',
     image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=1200&q=85',
-    highlight: 'Jusqu\'à -20% sur les soins du visage',
   },
   {
     id: 2,
-    tag: 'Sérums & Huiles Précieuses',
-    title: 'Le Rituel Nocturne Haute Régénération',
-    subtitle: 'Nourrissez intensément votre peau pendant la nuit avec nos complexes à la rose musquée et vitamine C stabilisée.',
-    cta: 'Voir les Sérums',
-    href: '/shop?category=serums-et-huiles',
+    href: '/shop?category=visage-serums',
     image: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=1200&q=85',
-    highlight: 'Paiement à la livraison dans 58 wilayas',
   },
   {
     id: 3,
-    tag: 'Écrin Cadeau d\'Exception',
-    title: 'Coffrets Rituels & Beauté Exclusive',
-    subtitle: 'Offrez un moment d\'évasion sensorielle avec nos coffrets prestige emballés délicatement dans notre boîte signature.',
-    cta: 'Explorer les Coffrets',
-    href: '/shop?category=coffrets-cadeaux',
+    href: '/shop?category=visage',
     image: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=1200&q=85',
-    highlight: 'Livraison offerte à partir de 8 000 DA',
   },
 ];
 
 export default function HeroBanner() {
+  const { t } = useLanguage();
   const [current, setCurrent] = useState(0);
+  const translatedSlides = t('hero.slides');
+  const slides = slideMeta.map((meta, idx) => ({
+    ...meta,
+    ...(Array.isArray(translatedSlides) && translatedSlides[idx] ? translatedSlides[idx] : {}),
+  }));
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -103,7 +95,7 @@ export default function HeroBanner() {
             <button
               onClick={prevSlide}
               className="p-2 rounded-full bg-white/90 text-[#54243F] hover:bg-[#54243F] hover:text-white shadow-md transition-colors"
-              aria-label="Diapositive précédente"
+              aria-label={t('hero.prevSlide')}
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -115,14 +107,14 @@ export default function HeroBanner() {
                   className={`h-2 rounded-full transition-all ${
                     current === idx ? 'w-6 bg-[#54243F]' : 'w-2 bg-[#E9A5BE]'
                   }`}
-                  aria-label={`Aller à la diapositive ${idx + 1}`}
+                  aria-label={`${t('hero.goToSlide')} ${idx + 1}`}
                 />
               ))}
             </div>
             <button
               onClick={nextSlide}
               className="p-2 rounded-full bg-white/90 text-[#54243F] hover:bg-[#54243F] hover:text-white shadow-md transition-colors"
-              aria-label="Diapositive suivante"
+              aria-label={t('hero.nextSlide')}
             >
               <ChevronRight className="w-4 h-4" />
             </button>

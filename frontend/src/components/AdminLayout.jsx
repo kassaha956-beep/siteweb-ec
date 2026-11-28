@@ -19,10 +19,14 @@ import {
   Bell,
   Sparkles,
   User,
+  Users,
 } from 'lucide-react';
 import { useAdminAuth } from '../context/AdminAuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import LanguageSwitcher from './LanguageSwitcher';
 
 export default function AdminLayout({ children }) {
+  const { t } = useLanguage();
   const pathname = usePathname();
   const router = useRouter();
   const { admin, logout } = useAdminAuth();
@@ -33,16 +37,22 @@ export default function AdminLayout({ children }) {
     return <>{children}</>;
   }
 
-  const navItems = [
-    { label: 'Vue d\'ensemble', href: '/admin', icon: LayoutDashboard },
-    { label: 'Commandes', href: '/admin/orders', icon: ClipboardList },
-    { label: 'Produits', href: '/admin/products', icon: ShoppingBag },
-    { label: 'Catégories', href: '/admin/categories', icon: FolderTree },
-    { label: 'Inventaire & Stock', href: '/admin/inventory', icon: Boxes },
-    { label: 'Wilayas & Livraison', href: '/admin/wilayas', icon: Truck },
-    { label: 'Coupons & Promos', href: '/admin/coupons', icon: Tag },
-    { label: 'Statistiques & Rapports', href: '/admin/statistics', icon: BarChart3 },
+  const allNavItems = [
+    { label: t('admin.nav.overview'), href: '/admin', icon: LayoutDashboard, perm: null },
+    { label: t('admin.nav.orders'), href: '/admin/orders', icon: ClipboardList, perm: 'ORDERS:view' },
+    { label: t('admin.nav.products'), href: '/admin/products', icon: ShoppingBag, perm: 'PRODUCTS:view' },
+    { label: t('admin.nav.categories'), href: '/admin/categories', icon: FolderTree, perm: 'PRODUCTS:view' },
+    { label: t('admin.nav.inventory'), href: '/admin/inventory', icon: Boxes, perm: 'PRODUCTS:view' },
+    { label: t('admin.nav.wilayas'), href: '/admin/wilayas', icon: Truck, perm: 'ORDERS:view' },
+    { label: t('admin.nav.coupons'), href: '/admin/coupons', icon: Tag, perm: 'PRODUCTS:edit' },
+    { label: t('admin.nav.workers'), href: '/admin/workers', icon: Users, perm: 'EMPLOYEE_MANAGEMENT:view' },
+    { label: t('admin.nav.statistics'), href: '/admin/statistics', icon: BarChart3, perm: 'ORDERS:view' },
   ];
+
+  const perms = admin?.permissions || ['*'];
+  const navItems = allNavItems.filter(
+    (item) => !item.perm || perms.includes('*') || perms.includes(item.perm)
+  );
 
   return (
     <div className="min-h-screen bg-[#FDF7F5] flex">
@@ -127,7 +137,7 @@ export default function AdminLayout({ children }) {
               title="Voir la boutique cliente"
             >
               <ExternalLink className="w-3.5 h-3.5 text-[#E9A5BE]" />
-              <span>Boutique</span>
+              <span>{t('admin.storefrontShort')}</span>
             </Link>
 
             <button
@@ -135,7 +145,7 @@ export default function AdminLayout({ children }) {
               className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-200 text-[11px] font-medium transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Quitter</span>
+              <span>{t('admin.logout')}</span>
             </button>
           </div>
         </div>
@@ -153,13 +163,14 @@ export default function AdminLayout({ children }) {
               <Menu className="w-5 h-5" />
             </button>
             <h1 className="font-serif font-bold text-lg text-[#54243F] hidden sm:block">
-              Portail d'Administration BIYODO
+              {t('admin.portalTitle')}
             </h1>
           </div>
 
           <div className="flex items-center gap-4">
-            <span className="text-[11px] bg-[#F5DCE5] text-[#54243F] font-bold px-3 py-1.5 rounded-full border border-[#E9A5BE]">
-              Algérie (58 Wilayas) • DA
+            <LanguageSwitcher />
+            <span className="hidden md:inline-block text-[11px] bg-[#F5DCE5] text-[#54243F] font-bold px-3 py-1.5 rounded-full border border-[#E9A5BE]">
+              {t('admin.badge')}
             </span>
             <Link
               href="/"
@@ -167,7 +178,7 @@ export default function AdminLayout({ children }) {
               className="hidden sm:flex items-center gap-1.5 text-xs font-semibold text-[#54243F] hover:text-[#E9A5BE] transition-colors"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              <span>Ouvrir le site client</span>
+              <span>{t('admin.openStorefront')}</span>
             </Link>
           </div>
         </header>

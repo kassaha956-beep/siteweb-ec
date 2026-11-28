@@ -6,9 +6,12 @@ import { useParams, useRouter } from 'next/navigation';
 import { ShoppingBag, ChevronRight, Star, Truck, ShieldCheck, RefreshCw, Heart, Plus, Minus, Check, ArrowLeft } from 'lucide-react';
 import SuggestedProductsSection from '../../../components/SuggestedProductsSection';
 import { useCart } from '../../../context/CartContext';
+import { useLanguage } from '../../../context/LanguageContext';
 import { productService } from '../../../services/api';
 
 export default function ProductDetailPage() {
+  const { t } = useLanguage();
+  const currency = t('common.currency');
   const params = useParams();
   const router = useRouter();
   const { idOrSlug } = params;
@@ -43,7 +46,7 @@ export default function ProductDetailPage() {
     return (
       <div className="max-w-7xl mx-auto px-4 py-20 text-center">
         <div className="w-12 h-12 border-4 border-[#E9A5BE] border-t-[#54243F] rounded-full animate-spin mx-auto mb-4" />
-        <p className="text-xs font-semibold text-[#54243F]">Chargement des détails du soin...</p>
+        <p className="text-xs font-semibold text-[#54243F]">{t('product.loading')}</p>
       </div>
     );
   }
@@ -51,13 +54,13 @@ export default function ProductDetailPage() {
   if (!product) {
     return (
       <div className="max-w-2xl mx-auto px-4 py-20 text-center space-y-4">
-        <h2 className="text-2xl font-serif font-bold text-[#54243F]">Soin introuvable</h2>
-        <p className="text-xs text-[#6f6877]">Ce produit n'est plus disponible ou a été déplacé.</p>
+        <h2 className="text-2xl font-serif font-bold text-[#54243F]">{t('product.notFound')}</h2>
+        <p className="text-xs text-[#6f6877]">{t('product.notFoundDesc')}</p>
         <Link
           href="/shop"
           className="inline-block bg-[#54243F] text-white px-6 py-2.5 rounded-2xl text-xs font-bold"
         >
-          Retour à la boutique
+          {t('product.backToShop')}
         </Link>
       </div>
     );
@@ -84,9 +87,9 @@ export default function ProductDetailPage() {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-xs text-[#6f6877] mb-8">
-          <Link href="/" className="hover:text-[#54243F]">Accueil</Link>
+          <Link href="/" className="hover:text-[#54243F]">{t('common.home')}</Link>
           <ChevronRight className="w-3 h-3 text-[#E9A5BE]" />
-          <Link href="/shop" className="hover:text-[#54243F]">Boutique</Link>
+          <Link href="/shop" className="hover:text-[#54243F]">{t('common.shop')}</Link>
           {product.category_name && (
             <>
               <ChevronRight className="w-3 h-3 text-[#E9A5BE]" />
@@ -112,7 +115,7 @@ export default function ProductDetailPage() {
               />
               {isDiscounted && (
                 <div className="absolute top-4 left-4 bg-[#E9A5BE] text-[#54243F] font-bold text-xs px-3 py-1 rounded-full shadow-md">
-                  -{discountPercent}% Réduction
+                  {t('product.discountBadge', { percent: discountPercent })}
                 </div>
               )}
             </div>
@@ -146,7 +149,7 @@ export default function ProductDetailPage() {
                   {product.category_name}
                 </span>
                 {product.sku && (
-                  <span className="text-[#6f6877]">Réf: {product.sku}</span>
+                  <span className="text-[#6f6877]">{t('product.ref')} {product.sku}</span>
                 )}
               </div>
 
@@ -161,21 +164,21 @@ export default function ProductDetailPage() {
                   <Star key={i} className="w-4 h-4 fill-[#E9A5BE] text-[#E9A5BE]" />
                 ))}
                 <span className="text-xs font-semibold text-[#54243F] ml-1">4.9 / 5</span>
-                <span className="text-xs text-[#6f6877]">(Avis clientes certifiés)</span>
+                <span className="text-xs text-[#6f6877]">{t('product.reviews')}</span>
               </div>
 
               {/* Price */}
               <div className="flex items-baseline gap-3 py-2 border-y border-[#F5DCE5]">
                 <span className="text-3xl font-bold text-[#54243F]">
-                  {effectivePrice.toLocaleString()} DA
+                  {effectivePrice.toLocaleString()} {currency}
                 </span>
                 {isDiscounted && (
                   <span className="text-base text-[#6f6877] line-through">
-                    {price.toLocaleString()} DA
+                    {price.toLocaleString()} {currency}
                   </span>
                 )}
                 <span className="text-xs text-[#E9A5BE] font-semibold bg-[#F5DCE5] px-2.5 py-1 rounded-full ml-auto">
-                  TTC
+                  {t('product.ttc')}
                 </span>
               </div>
 
@@ -191,12 +194,12 @@ export default function ProductDetailPage() {
                 {isOutOfStock ? (
                   <div className="inline-flex items-center gap-2 text-xs font-bold text-red-600 bg-red-50 px-3 py-1.5 rounded-full border border-red-200">
                     <span className="w-2 h-2 rounded-full bg-red-600" />
-                    <span>Rupture de stock temporaire</span>
+                    <span>{t('product.tempOutOfStock')}</span>
                   </div>
                 ) : (
                   <div className="inline-flex items-center gap-2 text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full border border-emerald-200">
                     <span className="w-2 h-2 rounded-full bg-emerald-600 animate-ping" />
-                    <span>En stock — Disponible immédiatement ({product.stock_quantity} unités)</span>
+                    <span>{t('product.inStock', { count: product.stock_quantity })}</span>
                   </div>
                 )}
               </div>
@@ -205,12 +208,12 @@ export default function ProductDetailPage() {
               {!isOutOfStock && (
                 <div className="pt-4 space-y-4">
                   <div className="flex items-center gap-4">
-                    <span className="text-xs font-semibold text-[#54243F]">Quantité :</span>
+                    <span className="text-xs font-semibold text-[#54243F]">{t('product.quantity')}</span>
                     <div className="flex items-center border-2 border-[#E9A5BE] rounded-2xl overflow-hidden bg-[#FFF9F7]">
                       <button
                         onClick={() => setQuantity(Math.max(1, quantity - 1))}
                         className="px-3.5 py-2 text-[#54243F] hover:bg-[#F5DCE5] transition-colors"
-                        aria-label="Diminuer"
+                        aria-label={t('common.decrease')}
                       >
                         <Minus className="w-4 h-4" />
                       </button>
@@ -220,7 +223,7 @@ export default function ProductDetailPage() {
                       <button
                         onClick={() => setQuantity(Math.min(maxStock, quantity + 1))}
                         className="px-3.5 py-2 text-[#54243F] hover:bg-[#F5DCE5] transition-colors"
-                        aria-label="Augmenter"
+                        aria-label={t('common.increase')}
                       >
                         <Plus className="w-4 h-4" />
                       </button>
@@ -232,13 +235,13 @@ export default function ProductDetailPage() {
                     className="w-full bg-[#54243F] hover:bg-[#431a32] text-white py-4 rounded-2xl font-bold text-sm uppercase tracking-wider flex items-center justify-center gap-3 shadow-lg hover:shadow-xl transition-all active:scale-[0.99]"
                   >
                     <ShoppingBag className="w-5 h-5" />
-                    <span>Ajouter au Panier • {(effectivePrice * quantity).toLocaleString()} DA</span>
+                    <span>{t('product.addToCartWithPrice', { price: (effectivePrice * quantity).toLocaleString() })}</span>
                   </button>
 
                   {addedNotice && (
                     <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs flex items-center gap-2 animate-in fade-in">
                       <Check className="w-4 h-4" />
-                      <span>Produit ajouté au panier avec succès !</span>
+                      <span>{t('product.addedSuccess')}</span>
                     </div>
                   )}
                 </div>
@@ -249,11 +252,11 @@ export default function ProductDetailPage() {
             <div className="grid grid-cols-2 gap-3 pt-6 border-t border-[#F5DCE5] text-xs text-[#343039]">
               <div className="flex items-center gap-2 bg-[#FFF9F7] p-2.5 rounded-xl border border-[#F5DCE5]">
                 <Truck className="w-4 h-4 text-[#54243F]" />
-                <span>Livraison 58 Wilayas</span>
+                <span>{t('product.delivery58')}</span>
               </div>
               <div className="flex items-center gap-2 bg-[#FFF9F7] p-2.5 rounded-xl border border-[#F5DCE5]">
                 <ShieldCheck className="w-4 h-4 text-[#54243F]" />
-                <span>Paiement à la livraison</span>
+                <span>{t('product.cod')}</span>
               </div>
             </div>
           </div>
@@ -263,10 +266,10 @@ export default function ProductDetailPage() {
         <div className="bg-white rounded-[2.5rem] p-6 sm:p-10 border border-[#F5DCE5] card-shadow mb-16">
           <div className="flex border-b border-[#F5DCE5] gap-8 mb-6 overflow-x-auto text-sm font-semibold">
             {[
-              { id: 'description', label: 'Description & Bienfaits' },
-              { id: 'ingredients', label: 'Ingrédients & Pureté' },
-              { id: 'usage', label: 'Conseils d\'Application' },
-              { id: 'delivery', label: 'Livraison & Expédition' },
+              { id: 'description', label: t('product.tabs.description') },
+              { id: 'ingredients', label: t('product.tabs.ingredients') },
+              { id: 'usage', label: t('product.tabs.usage') },
+              { id: 'delivery', label: t('product.tabs.delivery') },
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -285,13 +288,13 @@ export default function ProductDetailPage() {
           <div className="text-xs sm:text-sm text-[#343039] leading-relaxed max-w-3xl">
             {activeTab === 'description' && (
               <div className="space-y-4">
-                <p>{product.description || 'Soin cosmétique exclusif formulé pour sublimer la peau au quotidien.'}</p>
+                <p>{product.description || t('product.descriptionDefault')}</p>
                 <div className="bg-[#FFF9F7] p-5 rounded-2xl border border-[#F5DCE5] space-y-2 mt-4">
-                  <h4 className="font-serif font-bold text-[#54243F] text-sm">Les Points Forts :</h4>
+                  <h4 className="font-serif font-bold text-[#54243F] text-sm">{t('product.highlightsTitle')}</h4>
                   <ul className="list-disc list-inside space-y-1 text-xs text-[#6f6877]">
-                    <li>Texture sensorielle ultra-confortable à absorption optimale</li>
-                    <li>Restaure et préserve la barrière cutanée</li>
-                    <li>Convient à tous types de peau, y compris les peaux sensibles</li>
+                    {(Array.isArray(t('product.highlights')) ? t('product.highlights') : []).map((h, i) => (
+                      <li key={i}>{h}</li>
+                    ))}
                   </ul>
                 </div>
               </div>
@@ -299,39 +302,26 @@ export default function ProductDetailPage() {
 
             {activeTab === 'ingredients' && (
               <div className="space-y-4">
-                <p>
-                  Formulé dans le respect absolu de la charte de formulation propre BIYODO : sans parabènes, sans phtalates, sans silicones lourds et sans huiles minérales.
-                </p>
-                <p className="text-xs text-[#6f6877] italic">
-                  Ingrédients principaux : Extraits botaniques nobles, hydrolats floraux distillés à la vapeur douce, complexe antioxydant végétal.
-                </p>
+                <p>{t('product.ingredientsBody')}</p>
+                <p className="text-xs text-[#6f6877] italic">{t('product.ingredientsMain')}</p>
               </div>
             )}
 
             {activeTab === 'usage' && (
               <div className="space-y-3">
-                <p>
-                  1. Prélevez 2 à 3 gouttes ou une noisette de produit dans le creux de vos mains propres.
-                </p>
-                <p>
-                  2. Chauffez délicatement la texture puis appliquez sur le visage et le cou par effleurages ascendants.
-                </p>
-                <p>
-                  3. Utilisez matin et soir avant votre crème de jour ou de nuit pour une efficacité maximale.
-                </p>
+                {(Array.isArray(t('product.usageSteps')) ? t('product.usageSteps') : []).map((step, i) => (
+                  <p key={i}>{step}</p>
+                ))}
               </div>
             )}
 
             {activeTab === 'delivery' && (
               <div className="space-y-3">
-                <p>
-                  Nous expédions vos commandes sur l'ensemble des <strong>58 wilayas algériennes</strong> via nos partenaires de livraison rapide à domicile.
-                </p>
+                <p>{t('product.deliveryBody')}</p>
                 <ul className="list-disc list-inside space-y-1 text-xs text-[#6f6877]">
-                  <li>Grand Alger & Wilayas limitrophes : 24 à 48 heures ouvrées</li>
-                  <li>Nord et Hauts-Plateaux : 2 à 4 jours ouvrés</li>
-                  <li>Sud & Grand Sud : 4 à 6 jours ouvrés</li>
-                  <li>Le paiement s'effectue en espèces lors de la réception de votre colis.</li>
+                  {(Array.isArray(t('product.deliveryZones')) ? t('product.deliveryZones') : []).map((z, i) => (
+                    <li key={i}>{z}</li>
+                  ))}
                 </ul>
               </div>
             )}
@@ -343,8 +333,8 @@ export default function ProductDetailPage() {
           <SuggestedProductsSection
             productIds={[product.id]}
             initialProducts={product.related_products}
-            title="Vous Aimerez Aussi"
-            subtitle="Suggestions intelligentes basées sur les achats associés et soins complémentaires."
+            title={t('product.relatedTitle')}
+            subtitle={t('product.relatedSubtitle')}
             limit={4}
           />
         )}

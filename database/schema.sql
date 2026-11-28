@@ -7,6 +7,11 @@ USE `ecommerce_db`;
 
 -- Drop existing tables if needed (in reverse foreign key order)
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS `worker_permissions`;
+DROP TABLE IF EXISTS `workers`;
+DROP TABLE IF EXISTS `role_permissions`;
+DROP TABLE IF EXISTS `permissions`;
+DROP TABLE IF EXISTS `roles`;
 DROP TABLE IF EXISTS `inventory_movements`;
 DROP TABLE IF EXISTS `coupon_usages`;
 DROP TABLE IF EXISTS `coupons`;
@@ -54,6 +59,7 @@ CREATE TABLE `wilayas` (
 -- 3. CATEGORIES TABLE
 CREATE TABLE `categories` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `parent_id` INT DEFAULT NULL,
   `name` VARCHAR(120) NOT NULL,
   `slug` VARCHAR(140) NOT NULL UNIQUE,
   `description` TEXT DEFAULT NULL,
@@ -61,6 +67,8 @@ CREATE TABLE `categories` (
   `is_active` TINYINT(1) NOT NULL DEFAULT 1,
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (`parent_id`) REFERENCES `categories` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  INDEX `idx_category_parent` (`parent_id`),
   INDEX `idx_category_slug` (`slug`),
   INDEX `idx_category_active` (`is_active`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -240,4 +248,57 @@ CREATE TABLE `inventory_movements` (
   FOREIGN KEY (`admin_id`) REFERENCES `admins` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
   INDEX `idx_inventory_product` (`product_id`),
   INDEX `idx_inventory_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 14. ROLES TABLE
+CREATE TABLE `roles` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `name` VARCHAR(100) NOT NULL UNIQUE,
+  `description` VARCHAR(255) DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 15. PERMISSIONS TABLE
+CREATE TABLE `permissions` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `module` VARCHAR(60) NOT NULL,
+  `action` VARCHAR(60) NOT NULL,
+  `description` VARCHAR(255) DEFAULT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_module_action` (`module`, `action`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 16. ROLE PERMISSIONS TABLE
+CREATE TABLE `role_permissions` (
+  `role_id` INT NOT NULL,
+  `permission_id` INT NOT NULL,
+  PRIMARY KEY (`role_id`, `permission_id`),
+  FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  FOREIGN KEY (`permission_id`) REFERENCES `permissions` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 17. WORKERS TABLE
+CREATE TABLE `workers` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `username` VARCHAR(60) NOT NULL UNIQUE,
+  `email` VARCHAR(120) NOT NULL UNIQUE,
+  `password_hash` VARCHAR(255) NOT NULL,
+  `full_name` VARCHAR(120) NOT NULL,
+  `role_id` INT DEFAULT NULL,
+  `role` ENUM('operator', 'manager', 'supervisor') NOT NULL DEFAULT 'operator',
+  `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (`role_id`) REFERENCES `roles` (`id`) ON DELETE SET NULL ON UPDATE CASCADE,
+  INDEX `idx_worker_email` (`email`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 18. WORKER PERMISSIONS TABLE
+CREATE TABLE `worker_permissions` (
+  `worker_id` INT NOT NULL,
+  `permission_id` INT NOT NULL,
+  PRIMARY KEY (`worker_id`, `permission_id`),
+  FOREIGN KEY (`worker_id`) REFERENCES `workers` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  FOREIGN KEY (`permission_id`) REFERENCES `permissions` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

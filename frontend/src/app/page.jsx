@@ -8,8 +8,10 @@ import CategoryList from '../components/CategoryList';
 import ProductCard from '../components/ProductCard';
 import SuggestedProductsSection from '../components/SuggestedProductsSection';
 import { productService, categoryService } from '../services/api';
+import { useLanguage } from '../context/LanguageContext';
 
 export default function HomePage() {
+  const { t } = useLanguage();
   const [featuredProducts, setFeaturedProducts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [recentPurchasedIds, setRecentPurchasedIds] = useState([]);
@@ -58,8 +60,8 @@ export default function HomePage() {
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <SuggestedProductsSection
               productIds={recentPurchasedIds}
-              title="Recommandé suite à vos achats"
-              subtitle="Des soins sélectionnés pour compléter les produits que vous avez récemment commandés."
+              title={t('home.recentTitle')}
+              subtitle={t('home.recentSubtitle')}
               limit={4}
             />
           </div>
@@ -71,13 +73,13 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
             <span className="text-xs font-bold uppercase tracking-widest text-[#E9A5BE]">
-              Sélection Précieuse
+              {t('home.featuredEyebrow')}
             </span>
             <h2 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F]">
-              Nos Soins les Plus Plébiscités
+              {t('home.featuredTitle')}
             </h2>
             <p className="text-xs sm:text-sm text-[#6f6877]">
-              Découvrez les formules favorites de nos clientes pour un teint éclatant et une peau revitalisée.
+              {t('home.featuredSubtitle')}
             </p>
           </div>
 
@@ -100,7 +102,7 @@ export default function HomePage() {
               href="/shop"
               className="inline-flex items-center gap-2 bg-[#54243F] text-white hover:bg-[#431a32] px-8 py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider shadow-md hover:shadow-lg transition-all group"
             >
-              <span>Découvrir tous les produits</span>
+              <span>{t('home.discoverAll')}</span>
               <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
             </Link>
           </div>
@@ -113,22 +115,17 @@ export default function HomePage() {
           <div className="bg-[#F5DCE5]/50 border border-[#E9A5BE]/40 rounded-[2.5rem] p-8 md:p-14 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-6 space-y-6">
               <span className="text-xs font-bold uppercase tracking-widest text-[#54243F] bg-[#E9A5BE]/40 px-3 py-1 rounded-full">
-                L'Engagement BIYODO
+                {t('home.commitmentBadge')}
               </span>
               <h2 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F] leading-tight">
-                La quintessence des plantes au service de votre beauté
+                {t('home.commitmentTitle')}
               </h2>
               <p className="text-sm text-[#343039] leading-relaxed">
-                Chaque création BIYODO est une invitation à ralentir et célébrer votre éclat naturel. Nous sélectionnons méticuleusement les huiles végétales de première pression, les distillats floraux biologiques et les principes actifs les plus purs pour concevoir des rituels bienveillants adaptés à tous les types de peau.
+                {t('home.commitmentBody')}
               </p>
 
               <div className="space-y-3 pt-2">
-                {[
-                  'Formules d\'origine naturelle sans sulfates agressifs',
-                  'Testé dermatologiquement et non comédogène',
-                  'Emballages éco-conçus et flacons en verre recyclable',
-                  'Service de livraison rapide et suivi personnalisé en Algérie',
-                ].map((item, index) => (
+                {(Array.isArray(t('home.commitmentPoints')) ? t('home.commitmentPoints') : []).map((item, index) => (
                   <div key={index} className="flex items-center gap-2.5 text-xs text-[#343039] font-medium">
                     <CheckCircle2 className="w-4 h-4 text-[#54243F] shrink-0" />
                     <span>{item}</span>
@@ -141,7 +138,7 @@ export default function HomePage() {
                   href="/about"
                   className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#54243F] hover:text-[#E9A5BE] transition-colors"
                 >
-                  <span>En savoir plus sur notre histoire</span>
+                  <span>{t('home.learnMoreAbout')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
               </div>
@@ -165,17 +162,17 @@ export default function HomePage() {
         <div className="max-w-4xl mx-auto px-4 text-center space-y-4">
           <Sparkles className="w-8 h-8 text-[#E9A5BE] mx-auto animate-bounce" />
           <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#FFF9F7]">
-            Commandez en toute sérénité sans créer de compte
+            {t('home.vipTitle')}
           </h2>
           <p className="text-xs sm:text-sm text-[#F5DCE5] max-w-xl mx-auto leading-relaxed">
-            Profitez d'une expérience d'achat fluide et sans contrainte. Ajoutez vos soins au panier, entrez simplement votre adresse et payez à la réception de votre colis.
+            {t('home.vipBody')}
           </p>
           <div className="pt-2">
             <Link
               href="/shop"
               className="inline-block bg-[#E9A5BE] text-[#54243F] font-bold text-xs uppercase tracking-wider px-8 py-3.5 rounded-2xl hover:bg-white shadow-lg transition-all"
             >
-              Commander maintenant
+              {t('home.orderNow')}
             </Link>
           </div>
         </div>

@@ -4,8 +4,11 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Lock, Mail, AlertCircle, Sparkles, ArrowRight } from 'lucide-react';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
+import { useLanguage } from '../../../context/LanguageContext';
+import LanguageSwitcher from '../../../components/LanguageSwitcher';
 
 export default function AdminLoginPage() {
+  const { t } = useLanguage();
   const router = useRouter();
   const { login } = useAdminAuth();
 
@@ -24,10 +27,14 @@ export default function AdminLoginPage() {
       router.push('/admin');
     } catch (err) {
       console.error(err);
-      setError(
-        err.response?.data?.message ||
-        'Identifiants administrateur invalides. Veuillez vérifier vos accès.'
-      );
+      if (!err.response) {
+        setError(t('admin.login.networkError'));
+      } else {
+        setError(
+          err.response?.data?.message ||
+          t('admin.login.invalidCredentials')
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -38,15 +45,18 @@ export default function AdminLoginPage() {
       <div className="w-full max-w-md space-y-8">
         {/* Brand header */}
         <div className="text-center space-y-2">
+          <div className="flex justify-center mb-3">
+            <LanguageSwitcher />
+          </div>
           <div className="inline-flex items-center gap-1.5 bg-[#F5DCE5] text-[#54243F] px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider mb-2">
             <Sparkles className="w-3.5 h-3.5 text-[#E9A5BE]" />
-            <span>Espace Restreint</span>
+            <span>{t('admin.login.restricted')}</span>
           </div>
           <h1 className="font-serif text-3xl sm:text-4xl font-bold tracking-widest text-[#54243F]">
             BIYODO
           </h1>
           <p className="text-xs text-[#6f6877]">
-            Connexion au Tableau de Bord Administrateur
+            {t('admin.login.subtitle')}
           </p>
         </div>
 
@@ -62,7 +72,7 @@ export default function AdminLoginPage() {
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="block text-xs font-bold text-[#54243F] mb-1.5 uppercase tracking-wider">
-                Adresse Email
+                {t('admin.login.email')}
               </label>
               <div className="relative">
                 <input
@@ -79,7 +89,7 @@ export default function AdminLoginPage() {
 
             <div>
               <label className="block text-xs font-bold text-[#54243F] mb-1.5 uppercase tracking-wider">
-                Mot de Passe
+                {t('admin.login.password')}
               </label>
               <div className="relative">
                 <input
@@ -99,14 +109,14 @@ export default function AdminLoginPage() {
               disabled={loading}
               className="w-full bg-[#54243F] hover:bg-[#431a32] text-white py-3.5 rounded-xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50"
             >
-              <span>{loading ? 'Connexion en cours...' : 'Se Connecter'}</span>
+              <span>{loading ? t('admin.login.submitting') : t('admin.login.submit')}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
 
           {/* Development helper tip */}
           <div className="p-3 bg-[#FFF9F7] rounded-xl border border-[#F5DCE5] text-[11px] text-[#6f6877] text-center">
-            Identifiant par défaut : <strong className="text-[#54243F]">admin@biyodo.com</strong> / <strong className="text-[#54243F]">admin123</strong>
+            {t('admin.login.defaultHint')} <strong className="text-[#54243F]">admin@biyodo.com</strong> / <strong className="text-[#54243F]">admin123</strong>
           </div>
         </div>
       </div>

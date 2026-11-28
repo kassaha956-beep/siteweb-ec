@@ -42,13 +42,14 @@ async function getProducts(req, res, next) {
     if (category) {
       const isNum = /^\d+$/.test(category);
       if (isNum) {
-        whereClauses.push('p.category_id = ?');
-        params.push(parseInt(category, 10));
-        countParams.push(parseInt(category, 10));
+        const catId = parseInt(category, 10);
+        whereClauses.push('(p.category_id = ? OR c.parent_id = ?)');
+        params.push(catId, catId);
+        countParams.push(catId, catId);
       } else {
-        whereClauses.push('c.slug = ?');
-        params.push(category);
-        countParams.push(category);
+        whereClauses.push('(c.slug = ? OR pcat.slug = ?)');
+        params.push(category, category);
+        countParams.push(category, category);
       }
     }
 
@@ -98,6 +99,7 @@ async function getProducts(req, res, next) {
       SELECT COUNT(p.id) as total
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
+      LEFT JOIN categories pcat ON c.parent_id = pcat.id
       ${whereSql}
     `;
     const [countResult] = await pool.query(countQuery, countParams);
@@ -109,6 +111,8 @@ async function getProducts(req, res, next) {
         p.*,
         c.name as category_name,
         c.slug as category_slug,
+        pcat.name as parent_category_name,
+        pcat.slug as parent_category_slug,
         (
           SELECT image_url 
           FROM product_images 
@@ -118,6 +122,7 @@ async function getProducts(req, res, next) {
         ) as primary_image
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
+      LEFT JOIN categories pcat ON c.parent_id = pcat.id
       ${whereSql}
       ${orderSql}
       LIMIT ? OFFSET ?
