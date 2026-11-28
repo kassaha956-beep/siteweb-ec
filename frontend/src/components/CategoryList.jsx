@@ -51,11 +51,12 @@ export default function CategoryList({ categories = [] }) {
             ref={scrollRef}
             className="flex items-start justify-start xl:justify-between gap-5 sm:gap-6 overflow-x-auto pb-2 scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
-            {mainCategories.map((cat) => (
+            {mainCategories.map((cat, idx) => (
               <Link
                 key={cat.id}
                 href={`/shop?category=${cat.slug}`}
-                className="group flex flex-col items-center text-center shrink-0 w-24 sm:w-28 transition-all"
+                style={{ animationDelay: `${idx * 45}ms` }}
+                className="group flex flex-col items-center text-center shrink-0 w-24 sm:w-28 hover:-translate-y-1.5 transition-all duration-300 animate-fade-up"
               >
                 <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border-2 border-[#F5DCE5] group-hover:border-[#54243F] shadow-sm group-hover:shadow-md bg-[#F5DCE5] relative transition-all duration-300">
                   <img

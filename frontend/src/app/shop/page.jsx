@@ -192,48 +192,32 @@ function ShopContent() {
                 >
                   {t('shop.allCategories')}
                 </button>
-                {categories
-                  .filter((c) => !c.parent_id)
-                  .map((cat) => {
-                    const subs = categories.filter((sub) => sub.parent_id === cat.id);
-                    return (
-                      <div key={cat.id} className="space-y-1">
-                        <button
-                          onClick={() => handleCategoryClick(cat.slug)}
-                          className={`w-full flex items-center justify-between text-start px-3 py-2 rounded-xl transition-colors ${
-                            selectedCategory === cat.slug
-                              ? 'bg-[#54243F] text-white font-semibold'
-                              : 'text-[#343039] font-semibold hover:bg-[#F5DCE5]/50'
-                          }`}
-                        >
-                          <span>{cat.name}</span>
-                          <span className="text-[10px] opacity-70">
-                            ({cat.products_count})
-                          </span>
-                        </button>
-                        {subs.length > 0 && (
-                          <div className="ps-3 ms-2 border-s border-[#F5DCE5] space-y-0.5">
-                            {subs.map((sub) => (
-                              <button
-                                key={sub.id}
-                                onClick={() => handleCategoryClick(sub.slug)}
-                                className={`w-full flex items-center justify-between text-start px-2.5 py-1.5 rounded-lg text-[11px] transition-colors ${
-                                  selectedCategory === sub.slug
-                                    ? 'bg-[#54243F] text-white font-semibold'
-                                    : 'text-[#6f6877] hover:text-[#54243F] hover:bg-[#F5DCE5]/40'
-                                }`}
-                              >
-                                <span>{sub.name}</span>
-                                <span className="text-[10px] opacity-70">
-                                  ({sub.products_count})
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                {categories.map((cat) => {
+                  const level = Number(cat.level || (cat.parent_id ? 1 : 0));
+                  return (
+                    <button
+                      key={cat.id}
+                      onClick={() => handleCategoryClick(cat.slug)}
+                      style={{ paddingInlineStart: `${12 + Math.min(level, 4) * 14}px` }}
+                      className={`w-full flex items-center justify-between text-start pe-3 py-1.5 rounded-xl transition-colors ${
+                        level > 0 ? 'text-[11px]' : 'text-xs font-semibold'
+                      } ${
+                        selectedCategory === cat.slug
+                          ? 'bg-[#54243F] text-white font-semibold'
+                          : level === 0
+                          ? 'text-[#343039] hover:bg-[#F5DCE5]/50'
+                          : 'text-[#6f6877] hover:text-[#54243F] hover:bg-[#F5DCE5]/40'
+                      }`}
+                    >
+                      <span className="truncate">
+                        {level > 0 ? `↳ ${cat.name}` : cat.name}
+                      </span>
+                      <span className="text-[10px] opacity-70 shrink-0">
+                        ({cat.products_count})
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 

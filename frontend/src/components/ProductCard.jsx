@@ -1,34 +1,35 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { ShoppingBag, Eye, Star, Sparkles, Heart } from 'lucide-react';
+import { ShoppingBag, Eye, Star, Sparkles, Heart, Check } from 'lucide-react';
 import { useCart } from '../context/CartContext';
-import { useWishlist } from '../context/WishlistContext';
 import { useLanguage } from '../context/LanguageContext';
-import { resolveImageUrl } from '../services/api';
 
 export default function ProductCard({ product }) {
   const { addToCart } = useCart();
-  const { isWishlisted, toggleWishlist } = useWishlist();
   const { t } = useLanguage();
+  const [justAdded, setJustAdded] = useState(false);
   const currency = t('common.currency');
-  const wishlisted = isWishlisted(product.id);
+
+  const handleQuickAdd = () => {
+    addToCart(product, 1);
+    setJustAdded(true);
+    setTimeout(() => setJustAdded(false), 1200);
+  };
 
   const price = parseFloat(product.price);
   const discountPrice = product.discount_price ? parseFloat(product.discount_price) : null;
   const isDiscounted = discountPrice !== null && discountPrice > 0 && discountPrice < price;
   const discountPercent = isDiscounted ? Math.round(((price - discountPrice) / price) * 100) : null;
 
-  const imageSrc = resolveImageUrl(
-    product.primary_image || (product.images && product.images[0]?.image_url)
-  );
+  const imageSrc = product.primary_image || (product.images && product.images[0]?.image_url) || 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80';
 
   const isOutOfStock = product.stock_quantity <= 0;
 
   return (
-    <div className="group bg-white rounded-3xl overflow-hidden border border-[#F5DCE5] card-shadow card-hover flex flex-col h-full">
+    <div className="group bg-white rounded-2xl overflow-hidden border border-[#F5DCE5] hover:border-[#E9A5BE] shadow-sm hover:shadow-md transition-all flex flex-col h-full">
       {/* Product Image Box */}
       <div className="relative aspect-square w-full overflow-hidden bg-[#FFF9F7]">
         <Link href={`/product/${product.slug || product.id}`}>
@@ -60,24 +61,6 @@ export default function ProductCard({ product }) {
           )}
         </div>
 
-        {/* Wishlist toggle */}
-        <button
-          type="button"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            toggleWishlist(product);
-          }}
-          className={`absolute top-3 right-3 z-10 p-2 rounded-full shadow-sm transition-all ${
-            wishlisted
-              ? 'bg-[#54243F] text-white'
-              : 'bg-white/90 text-[#54243F] hover:bg-[#F5DCE5]'
-          }`}
-          aria-label={wishlisted ? t('wishlist.remove') : t('wishlist.addToWishlist')}
-        >
-          <Heart className={`w-4 h-4 ${wishlisted ? 'fill-current' : ''}`} />
-        </button>
-
         {isOutOfStock && (
           <div className="absolute inset-0 bg-white/70 backdrop-blur-[1px] flex items-center justify-center z-20">
             <span className="bg-[#54243F] text-white text-xs font-bold uppercase tracking-wider px-3 py-1.5 rounded-xl shadow-md">
@@ -89,7 +72,7 @@ export default function ProductCard({ product }) {
         {/* Quick View Button on Hover */}
         <Link
           href={`/product/${product.slug || product.id}`}
-          className="absolute bottom-3 right-3 p-2 bg-white/90 backdrop-blur-sm text-[#54243F] rounded-full shadow-md opacity-0 group-hover:opacity-100 transition-opacity hover:bg-[#54243F] hover:text-white"
+          className="absolute bottom-3 right-3 p-2 bg-white/90 backdrop-blur-sm text-[#54243F] rounded-full shadow-md opacity-0 translate-y-2 group-hover:opacity-100 group-hover:translate-y-0 transition-all duration-300 hover:bg-[#54243F] hover:text-white"
           aria-label={t('product.quickView')}
         >
           <Eye className="w-4 h-4" />
@@ -113,25 +96,12 @@ export default function ProductCard({ product }) {
             </h3>
           </Link>
 
-          {/* Rating stars */}
+          {/* Rating stars static decoration */}
           <div className="flex items-center gap-1 mb-3">
-            {[...Array(5)].map((_, i) => {
-              const ratingVal = Number(product.avg_rating || 0);
-              const filled = ratingVal === 0 || i < Math.round(ratingVal);
-              return (
-                <Star
-                  key={i}
-                  className={`w-3.5 h-3.5 ${
-                    filled ? 'fill-[#E9A5BE] text-[#E9A5BE]' : 'text-gray-300'
-                  }`}
-                />
-              );
-            })}
-            <span className="text-[11px] text-[#6f6877] ml-1">
-              {Number(product.reviews_count) > 0
-                ? `${Number(product.avg_rating).toFixed(1)} (${product.reviews_count})`
-                : '★ 5.0'}
-            </span>
+            {[...Array(5)].map((_, i) => (
+              <Star key={i} className="w-3.5 h-3.5 fill-[#E9A5BE] text-[#E9A5BE]" />
+            ))}
+            <span className="text-[11px] text-[#6f6877] ml-1">(4.9)</span>
           </div>
         </div>
 
@@ -150,15 +120,21 @@ export default function ProductCard({ product }) {
 
           {/* Add to Cart CTA */}
           <button
-            onClick={() => addToCart(product, 1)}
+            onClick={handleQuickAdd}
             disabled={isOutOfStock}
-            className={`w-full py-2.5 px-4 rounded-2xl font-semibold text-xs flex items-center justify-center gap-2 transition-all ${
+            className={`w-full py-2.5 px-4 rounded-2xl font-semibold text-xs flex items-center justify-center gap-2 transition-all duration-300 ${
               isOutOfStock
                 ? 'bg-gray-100 text-gray-400 cursor-not-allowed'
-                : 'bg-[#54243F] text-white hover:bg-[#431a32] active:scale-[0.98] shadow-sm'
+                : justAdded
+                ? 'bg-emerald-600 text-white scale-[0.98] shadow-md'
+                : 'bg-[#54243F] text-white hover:bg-[#431a32] hover:shadow-md active:scale-[0.97] shadow-sm'
             }`}
           >
-            <ShoppingBag className="w-3.5 h-3.5" />
+            {justAdded ? (
+              <Check className="w-3.5 h-3.5 animate-bounce" />
+            ) : (
+              <ShoppingBag className="w-3.5 h-3.5" />
+            )}
             <span>{isOutOfStock ? t('product.outOfStockCta') : t('product.addToCart')}</span>
           </button>
         </div>

@@ -111,15 +111,24 @@ export default function AdminCategoriesPage() {
     }
   };
 
-  const mainCategories = categories.filter((c) => !c.parent_id);
-  const orderedCategories = [];
-  for (const parent of mainCategories) {
-    orderedCategories.push(parent);
-    const children = categories.filter((c) => c.parent_id === parent.id);
-    orderedCategories.push(...children);
-  }
-  const orphans = categories.filter((c) => c.parent_id && !mainCategories.some((p) => p.id === c.parent_id));
-  orderedCategories.push(...orphans);
+  // Collect descendant IDs to prevent cycle when editing parent_id
+  const getDescendantIds = (rootId) => {
+    const ids = new Set();
+    const queue = [rootId];
+    while (queue.length > 0) {
+      const curr = queue.shift();
+      ids.add(curr);
+      for (const c of categories) {
+        if (c.parent_id === curr && !ids.has(c.id)) {
+          queue.push(c.id);
+        }
+      }
+    }
+    return ids;
+  };
+
+  const excludedParentIds = isEditing && currentId ? getDescendantIds(currentId) : new Set();
+  const orderedCategories = categories;
 
   return (
     <div className="space-y-6">
@@ -162,34 +171,56 @@ export default function AdminCategoriesPage() {
               </thead>
               <tbody className="divide-y divide-[#F5DCE5]">
                 {orderedCategories.map((cat) => {
-                  const isSub = Boolean(cat.parent_id);
+                  const level = Number(cat.level || (cat.parent_id ? 1 : 0));
+                  const isSub = level > 0;
+                  const levelBadge =
+                    level === 0
+                      ? 'Principale'
+                      : level === 1
+                      ? 'Sous-catégorie'
+                      : level === 2
+                      ? 'Sous-sous-catégorie'
+                      : `Niveau ${level + 1}`;
                   return (
                     <tr key={cat.id} className={`hover:bg-[#FFF9F7]/40 transition-colors ${isSub ? 'bg-[#FFF9F7]/30' : ''}`}>
                       <td className="p-4">
                         <img
                           src={cat.image_url || 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=150&q=80'}
                           alt={cat.name}
-                          className={`rounded-xl object-cover border border-[#F5DCE5] ${isSub ? 'w-9 h-9 ml-4' : 'w-12 h-12'}`}
+                          style={{ marginLeft: `${Math.min(level, 4) * 16}px` }}
+                          className={`rounded-xl object-cover border border-[#F5DCE5] ${isSub ? 'w-9 h-9' : 'w-12 h-12'}`}
                         />
                       </td>
                       <td className="p-4">
-                        <div className={`flex items-center gap-2 ${isSub ? 'pl-4' : ''}`}>
+                        <div className="flex items-center gap-2 flex-wrap" style={{ paddingLeft: `${Math.min(level, 4) * 18}px` }}>
                           {isSub && <span className="text-[#E9A5BE] font-bold">↳</span>}
                           <p className={`font-serif font-bold ${isSub ? 'text-xs text-[#343039]' : 'text-sm text-[#54243F]'}`}>
                             {cat.name}
                           </p>
-                          {isSub ? (
-                            <span className="text-[10px] bg-[#F5DCE5]/70 text-[#54243F] px-2 py-0.5 rounded-full font-semibold">
-                              {cat.parent_name || 'Sous-catégorie'}
-                            </span>
-                          ) : (
-                            <span className="text-[10px] bg-[#54243F] text-white px-2 py-0.5 rounded-full font-semibold">
-                              Principale
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                              level === 0
+                                ? 'bg-[#54243F] text-white'
+                                : level === 1
+                                ? 'bg-[#F5DCE5]/80 text-[#54243F]'
+                                : 'bg-[#E9A5BE]/35 text-[#54243F] border border-[#E9A5BE]'
+                            }`}
+                          >
+                            {levelBadge}
+                          </span>
+                          {cat.parent_name && (
+                            <span className="text-[10px] text-[#6f6877]">
+                              ({cat.parent_name})
                             </span>
                           )}
                         </div>
                         {cat.description && (
-                          <p className={`text-[11px] text-[#6f6877] line-clamp-1 mt-0.5 ${isSub ? 'pl-8' : ''}`}>{cat.description}</p>
+                          <p
+                            style={{ paddingLeft: `${Math.min(level, 4) * 18 + (isSub ? 18 : 0)}px` }}
+                            className="text-[11px] text-[#6f6877] line-clamp-1 mt-0.5"
+                          >
+                            {cat.description}
+                          </p>
                         )}
                       </td>
                       <td className="p-4 font-mono text-[11px] text-[#6f6877]">
@@ -213,15 +244,13 @@ export default function AdminCategoriesPage() {
                       </td>
                       <td className="p-4 text-right">
                         <div className="flex items-center justify-end gap-2">
-                          {!isSub && (
-                            <button
-                              onClick={() => handleOpenAdd(cat.id)}
-                              className="px-2 py-1 text-[10px] font-bold text-[#54243F] bg-[#F5DCE5]/70 hover:bg-[#E9A5BE] rounded-lg transition-colors"
-                              title="Ajouter une sous-catégorie"
-                            >
-                              + Sous-cat.
-                            </button>
-                          )}
+                          <button
+                            onClick={() => handleOpenAdd(cat.id)}
+                            className="px-2 py-1 text-[10px] font-bold text-[#54243F] bg-[#F5DCE5]/70 hover:bg-[#E9A5BE] rounded-lg transition-colors whitespace-nowrap"
+                            title="Ajouter une sous-catégorie"
+                          >
+                            + Sous-cat.
+                          </button>
                           <button
                             onClick={() => handleOpenEdit(cat)}
                             className="p-1.5 text-[#54243F] hover:bg-[#F5DCE5] rounded-lg transition-colors"
@@ -273,7 +302,7 @@ export default function AdminCategoriesPage() {
             <form onSubmit={handleSubmit} className="space-y-4 text-xs">
               <div>
                 <label className="block font-bold text-[#54243F] mb-1">
-                  Catégorie Parente (Zone du corps)
+                  Catégorie Parente (Principale, Sous-catégorie, etc.)
                 </label>
                 <select
                   value={formData.parent_id}
@@ -281,11 +310,11 @@ export default function AdminCategoriesPage() {
                   className="w-full px-3.5 py-2.5 border border-[#E9A5BE] rounded-xl bg-white text-[#54243F] focus:outline-none focus:border-[#54243F]"
                 >
                   <option value="">Aucune — Catégorie principale</option>
-                  {mainCategories
-                    .filter((c) => !isEditing || c.id !== currentId)
+                  {orderedCategories
+                    .filter((c) => !excludedParentIds.has(c.id))
                     .map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name}
+                        {c.path || `${'— '.repeat(Number(c.level || 0))}${c.name}`}
                       </option>
                     ))}
                 </select>

@@ -303,7 +303,7 @@ export default function AdminProductsPage() {
             <option value="">Toutes les catégories</option>
             {categories.map((c) => (
               <option key={c.id} value={c.slug}>
-                {c.parent_name ? `${c.parent_name} › ${c.name}` : c.name}
+                {c.path || (c.parent_name ? `${c.parent_name} › ${c.name}` : c.name)}
               </option>
             ))}
           </select>
@@ -479,7 +479,7 @@ export default function AdminProductsPage() {
                     <option value="">Sélectionnez</option>
                     {categories.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.parent_name ? `${c.parent_name} › ${c.name}` : c.name}
+                        {c.path || (c.parent_name ? `${c.parent_name} › ${c.name}` : c.name)}
                       </option>
                     ))}
                   </select>

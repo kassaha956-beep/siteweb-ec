@@ -7,6 +7,7 @@ import HeroBanner from '../components/HeroBanner';
 import CategoryList from '../components/CategoryList';
 import ProductCard from '../components/ProductCard';
 import SuggestedProductsSection from '../components/SuggestedProductsSection';
+import Reveal from '../components/Reveal';
 import { productService, categoryService } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -71,17 +72,19 @@ export default function HomePage() {
       {/* 3. Popular / Featured Products Section */}
       <section className="py-14 bg-white border-y border-[#F5DCE5]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
-            <span className="text-xs font-bold uppercase tracking-widest text-[#E9A5BE]">
-              {t('home.featuredEyebrow')}
-            </span>
-            <h2 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F]">
-              {t('home.featuredTitle')}
-            </h2>
-            <p className="text-xs sm:text-sm text-[#6f6877]">
-              {t('home.featuredSubtitle')}
-            </p>
-          </div>
+          <Reveal>
+            <div className="text-center max-w-2xl mx-auto mb-12 space-y-2">
+              <span className="text-xs font-bold uppercase tracking-widest text-[#E9A5BE]">
+                {t('home.featuredEyebrow')}
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F]">
+                {t('home.featuredTitle')}
+              </h2>
+              <p className="text-xs sm:text-sm text-[#6f6877]">
+                {t('home.featuredSubtitle')}
+              </p>
+            </div>
+          </Reveal>
 
           {loading ? (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
@@ -91,8 +94,10 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-              {featuredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} />
+              {featuredProducts.map((product, idx) => (
+                <Reveal key={product.id} delay={idx * 70}>
+                  <ProductCard product={product} />
+                </Reveal>
               ))}
             </div>
           )}
@@ -112,48 +117,50 @@ export default function HomePage() {
       {/* 4. Brand Story & Commitment Banner */}
       <section className="py-16 bg-[#FFF9F7]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="bg-[#F5DCE5]/50 border border-[#E9A5BE]/40 rounded-[2.5rem] p-8 md:p-14 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-            <div className="lg:col-span-6 space-y-6">
-              <span className="text-xs font-bold uppercase tracking-widest text-[#54243F] bg-[#E9A5BE]/40 px-3 py-1 rounded-full">
-                {t('home.commitmentBadge')}
-              </span>
-              <h2 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F] leading-tight">
-                {t('home.commitmentTitle')}
-              </h2>
-              <p className="text-sm text-[#343039] leading-relaxed">
-                {t('home.commitmentBody')}
-              </p>
+          <Reveal>
+            <div className="bg-[#F5DCE5]/50 border border-[#E9A5BE]/40 rounded-[2.5rem] p-8 md:p-14 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+              <div className="lg:col-span-6 space-y-6">
+                <span className="text-xs font-bold uppercase tracking-widest text-[#54243F] bg-[#E9A5BE]/40 px-3 py-1 rounded-full">
+                  {t('home.commitmentBadge')}
+                </span>
+                <h2 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F] leading-tight">
+                  {t('home.commitmentTitle')}
+                </h2>
+                <p className="text-sm text-[#343039] leading-relaxed">
+                  {t('home.commitmentBody')}
+                </p>
 
-              <div className="space-y-3 pt-2">
-                {(Array.isArray(t('home.commitmentPoints')) ? t('home.commitmentPoints') : []).map((item, index) => (
-                  <div key={index} className="flex items-center gap-2.5 text-xs text-[#343039] font-medium">
-                    <CheckCircle2 className="w-4 h-4 text-[#54243F] shrink-0" />
-                    <span>{item}</span>
-                  </div>
-                ))}
+                <div className="space-y-3 pt-2">
+                  {(Array.isArray(t('home.commitmentPoints')) ? t('home.commitmentPoints') : []).map((item, index) => (
+                    <div key={index} className="flex items-center gap-2.5 text-xs text-[#343039] font-medium">
+                      <CheckCircle2 className="w-4 h-4 text-[#54243F] shrink-0" />
+                      <span>{item}</span>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="pt-4">
+                  <Link
+                    href="/about"
+                    className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#54243F] hover:text-[#E9A5BE] transition-colors"
+                  >
+                    <span>{t('home.learnMoreAbout')}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
               </div>
 
-              <div className="pt-4">
-                <Link
-                  href="/about"
-                  className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#54243F] hover:text-[#E9A5BE] transition-colors"
-                >
-                  <span>{t('home.learnMoreAbout')}</span>
-                  <ArrowRight className="w-4 h-4" />
-                </Link>
+              <div className="lg:col-span-6 relative">
+                <div className="relative rounded-3xl overflow-hidden shadow-xl aspect-[4/3] group">
+                  <img
+                    src="https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=80"
+                    alt="Rituel Beauté BIYODO"
+                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+                  />
+                </div>
               </div>
             </div>
-
-            <div className="lg:col-span-6 relative">
-              <div className="relative rounded-3xl overflow-hidden shadow-xl aspect-[4/3]">
-                <img
-                  src="https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=80"
-                  alt="Rituel Beauté BIYODO"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-            </div>
-          </div>
+          </Reveal>
         </div>
       </section>
 

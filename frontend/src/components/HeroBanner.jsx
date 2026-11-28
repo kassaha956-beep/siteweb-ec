@@ -50,26 +50,35 @@ export default function HeroBanner() {
         <div className="relative rounded-[2.5rem] overflow-hidden bg-gradient-to-r from-[#F5DCE5] via-[#FFF9F7] to-[#F5DCE5]/60 border border-[#E9A5BE]/40 shadow-xl">
           <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch h-[650px] sm:h-[630px] lg:h-[480px]">
             {/* Left Content Column */}
-            <div className="lg:col-span-7 px-6 py-7 sm:p-10 lg:p-12 z-10 flex flex-col justify-center gap-4 lg:gap-5 min-h-0 overflow-hidden">
+            <div key={`content-${current}`} className="lg:col-span-7 px-6 py-7 sm:p-10 lg:p-12 z-10 flex flex-col justify-center gap-4 lg:gap-5 min-h-0 overflow-hidden">
               <div>
-                <div className="inline-flex items-center gap-2 bg-white/80 backdrop-blur-sm border border-[#E9A5BE] text-[#54243F] px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider shadow-sm animate-in fade-in duration-500">
-                  <Sparkles className="w-3.5 h-3.5 text-[#E9A5BE]" />
+                <div className="inline-flex items-center gap-2 bg-white/80 backdrop-blur-sm border border-[#E9A5BE] text-[#54243F] px-4 py-1.5 rounded-full text-xs font-semibold uppercase tracking-wider shadow-sm animate-fade-up">
+                  <Sparkles className="w-3.5 h-3.5 text-[#E9A5BE] animate-float-slow" />
                   <span>{slide.tag}</span>
                 </div>
               </div>
 
-              <h1 className="text-2xl sm:text-4xl lg:text-[2.75rem] xl:text-5xl font-serif font-bold text-[#54243F] leading-[1.15] tracking-tight line-clamp-3">
+              <h1
+                style={{ animationDelay: '90ms' }}
+                className="text-2xl sm:text-4xl lg:text-[2.75rem] xl:text-5xl font-serif font-bold text-[#54243F] leading-[1.15] tracking-tight line-clamp-3 animate-fade-up"
+              >
                 {slide.title}
               </h1>
 
-              <p className="text-[#343039] text-sm sm:text-base lg:text-lg max-w-xl font-normal leading-relaxed line-clamp-3">
+              <p
+                style={{ animationDelay: '180ms' }}
+                className="text-[#343039] text-sm sm:text-base lg:text-lg max-w-xl font-normal leading-relaxed line-clamp-3 animate-fade-up"
+              >
                 {slide.subtitle}
               </p>
 
-              <div className="pt-1 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
+              <div
+                style={{ animationDelay: '260ms' }}
+                className="pt-1 flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 animate-fade-up"
+              >
                 <Link
                   href={slide.href}
-                  className="bg-[#54243F] text-white hover:bg-[#431a32] px-7 py-3.5 rounded-2xl font-bold text-sm tracking-wide shadow-lg hover:shadow-xl transition-all flex items-center gap-2 group whitespace-nowrap"
+                  className="bg-[#54243F] text-white hover:bg-[#431a32] px-7 py-3.5 rounded-2xl font-bold text-sm tracking-wide shadow-lg hover:shadow-xl hover:-translate-y-0.5 transition-all flex items-center gap-2 group whitespace-nowrap"
                 >
                   <span>{slide.cta}</span>
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -84,12 +93,18 @@ export default function HeroBanner() {
             {/* Right Image Column */}
             <div className="lg:col-span-5 h-[230px] sm:h-[260px] lg:h-full relative overflow-hidden min-h-0 mt-auto lg:mt-0">
               <img
+                key={`img-${current}`}
                 src={slide.image}
                 alt={slide.title}
-                className="absolute inset-0 w-full h-full object-cover object-center transition-all duration-1000 ease-out transform"
+                className="absolute inset-0 w-full h-full object-cover object-center animate-ken-burns"
               />
               <div className="absolute inset-0 bg-gradient-to-t lg:bg-gradient-to-r rtl:lg:bg-gradient-to-l from-[#FFF9F7]/70 lg:from-[#FFF9F7] via-transparent to-transparent" />
             </div>
+          </div>
+
+          {/* Slide progress bar */}
+          <div className="absolute bottom-0 inset-x-0 h-1 bg-[#F5DCE5]/60 z-20">
+            <div key={`bar-${current}`} className="h-full bg-[#54243F] animate-progress-fill" />
           </div>
 
           {/* Slider controls */}

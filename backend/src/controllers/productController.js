@@ -76,16 +76,30 @@ async function getProducts(req, res, next) {
     }
 
     if (category) {
+      const [allCats] = await pool.query('SELECT id, parent_id, slug FROM categories');
       const isNum = /^\d+$/.test(category);
-      if (isNum) {
-        const catId = parseInt(category, 10);
-        whereClauses.push('(p.category_id = ? OR c.parent_id = ?)');
-        params.push(catId, catId);
-        countParams.push(catId, catId);
+      const rootCat = isNum
+        ? allCats.find((c) => c.id === parseInt(category, 10))
+        : allCats.find((c) => c.slug === category);
+
+      if (!rootCat) {
+        whereClauses.push('1 = 0');
       } else {
-        whereClauses.push('(c.slug = ? OR pcat.slug = ?)');
-        params.push(category, category);
-        countParams.push(category, category);
+        const descendantIds = [rootCat.id];
+        const queue = [rootCat.id];
+        while (queue.length > 0) {
+          const curr = queue.shift();
+          for (const c of allCats) {
+            if (c.parent_id === curr && !descendantIds.includes(c.id)) {
+              descendantIds.push(c.id);
+              queue.push(c.id);
+            }
+          }
+        }
+        const placeholders = descendantIds.map(() => '?').join(',');
+        whereClauses.push(`p.category_id IN (${placeholders})`);
+        params.push(...descendantIds);
+        countParams.push(...descendantIds);
       }
     }
 

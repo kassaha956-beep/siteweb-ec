@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Professional E-Commerce Website & Admin Dashboard",
   "scripts": {
-    "db:start": "cmd /c \"\"C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqld.exe\" --datadir=./database/data --port=3307 --mysqlx=0 --console\"",
+    "db:start": "cmd /c \"\"C:\\Program Files\\MySQL\\MySQL Server 8.0\\bin\\mysqld.exe\" --datadir=./database/data --port=3306 --mysqlx=0 --console\"",
     "db:init": "cd backend && node src/scripts/initDb.js",
     "dev:backend": "cd backend && npm run dev",
     "dev:frontend": "cd frontend && npm run dev"

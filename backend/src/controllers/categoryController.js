@@ -11,7 +11,7 @@ function slugify(text) {
     .replace(/\-\-+/g, '-');
 }
 
-// Public: Get all active categories with product counts and parent/subcategory hierarchy
+// Public: Get all active categories with recursive product counts, depth level, and tree order
 async function getCategories(req, res, next) {
   try {
     const isAdmin = req.query.admin === 'true';
@@ -24,33 +24,58 @@ async function getCategories(req, res, next) {
     if (!isAdmin) {
       query += ' WHERE c.is_active = 1 ';
     }
-    query += ' GROUP BY c.id ORDER BY COALESCE(c.parent_id, c.id) ASC, c.parent_id IS NOT NULL ASC, c.id ASC';
+    query += ' GROUP BY c.id ORDER BY c.id ASC';
 
     const [rows] = await pool.query(query);
 
-    const childrenByParent = {};
+    const byId = new Map();
+    const childrenMap = new Map();
     for (const row of rows) {
-      if (row.parent_id) {
-        if (!childrenByParent[row.parent_id]) childrenByParent[row.parent_id] = [];
-        childrenByParent[row.parent_id].push(row);
+      byId.set(row.id, row);
+      if (!childrenMap.has(row.id)) childrenMap.set(row.id, []);
+    }
+
+    const roots = [];
+    for (const row of rows) {
+      if (row.parent_id && byId.has(row.parent_id)) {
+        childrenMap.get(row.parent_id).push(row);
+      } else {
+        roots.push(row);
       }
     }
 
-    const enriched = rows.map((row) => {
-      const children = childrenByParent[row.id] || [];
-      const childSum = children.reduce((acc, ch) => acc + Number(ch.direct_products_count || 0), 0);
-      return {
-        ...row,
-        products_count: Number(row.direct_products_count || 0) + childSum,
-        direct_products_count: Number(row.direct_products_count || 0),
-        subcategories: children.map((ch) => ({
-          ...ch,
-          products_count: Number(ch.direct_products_count || 0),
-        })),
-      };
-    });
+    const ordered = [];
+    const buildNode = (node, level, ancestorNames) => {
+      const children = childrenMap.get(node.id) || [];
+      const pathNames = [...ancestorNames, node.name];
+      const enrichedChildren = children.map((ch) => buildNode(ch, level + 1, pathNames));
+      const descendantsCount = enrichedChildren.reduce((sum, ch) => sum + ch.products_count, 0);
+      const directCount = Number(node.direct_products_count || 0);
 
-    return res.json({ success: true, data: enriched });
+      const enriched = {
+        ...node,
+        level,
+        path: pathNames.join(' › '),
+        direct_products_count: directCount,
+        products_count: directCount + descendantsCount,
+        subcategories: enrichedChildren,
+      };
+      return enriched;
+    };
+
+    const flattenDFS = (node) => {
+      ordered.push(node);
+      for (const ch of node.subcategories) {
+        flattenDFS(ch);
+      }
+    };
+
+    for (const root of roots) {
+      const treeRoot = buildNode(root, 0, []);
+      flattenDFS(treeRoot);
+    }
+
+    return res.json({ success: true, data: ordered });
   } catch (err) {
     next(err);
   }
@@ -131,11 +156,29 @@ async function updateCategory(req, res, next) {
       }
     }
 
-    if (validated.parent_id && Number(validated.parent_id) === Number(id)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Une catégorie ne peut pas être sa propre catégorie parente.',
-      });
+    if (validated.parent_id) {
+      const targetParentId = Number(validated.parent_id);
+      if (targetParentId === Number(id)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Une catégorie ne peut pas être sa propre catégorie parente.',
+        });
+      }
+      // Prevent assigning a descendant as parent (cycle check)
+      const [allCats] = await pool.query('SELECT id, parent_id FROM categories');
+      const parentLookup = new Map(allCats.map((c) => [c.id, c.parent_id]));
+      let cursor = targetParentId;
+      const visited = new Set();
+      while (cursor && !visited.has(cursor)) {
+        if (cursor === Number(id)) {
+          return res.status(400).json({
+            success: false,
+            message: 'Impossible de déplacer une catégorie sous l\'une de ses propres sous-catégories.',
+          });
+        }
+        visited.add(cursor);
+        cursor = parentLookup.get(cursor);
+      }
     }
 
     await pool.query(

@@ -5,9 +5,9 @@ require('dotenv').config({ path: path.join(__dirname, '../../.env') });
 
 async function initDatabase() {
   const host = process.env.DB_HOST || '127.0.0.1';
-  const port = parseInt(process.env.DB_PORT || '3307', 10);
+  const port = parseInt(process.env.DB_PORT || '3306', 10);
   const user = process.env.DB_USER || 'root';
-  const password = process.env.DB_PASSWORD ?? '';
+  const password = process.env.DB_PASSWORD ?? 'abdouabdou25';
   const databaseName = process.env.DB_NAME || 'ecommerce_db';
 
   console.log(`Connecting to MySQL at ${host}:${port} as ${user}...`);
