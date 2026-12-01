@@ -19,6 +19,17 @@ function errorHandler(err, req, res, next) {
     });
   }
 
+  if (err.name === 'MulterError') {
+    const message =
+      err.code === 'LIMIT_FILE_SIZE'
+        ? 'Le fichier image est trop volumineux (maximum 15 Mo).'
+        : `Erreur lors du téléversement du fichier : ${err.message}`;
+    return res.status(400).json({
+      success: false,
+      message,
+    });
+  }
+
   const statusCode = err.statusCode || 500;
   res.status(statusCode).json({
     success: false,

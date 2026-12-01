@@ -6,7 +6,9 @@ const { logActivity } = require('../services/auditService');
 async function getInventory(req, res, next) {
   try {
     const { filter = 'all', page = 1, limit = 20, search } = req.query;
-    const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+    const offset = (pageNum - 1) * limitNum;
     const params = [];
     const countParams = [];
 
@@ -51,7 +53,7 @@ async function getInventory(req, res, next) {
       LIMIT ? OFFSET ?
     `;
 
-    params.push(parseInt(limit, 10), parseInt(offset, 10));
+    params.push(limitNum, offset);
     const [products] = await pool.query(query, params);
 
     // Global summary numbers
@@ -71,10 +73,10 @@ async function getInventory(req, res, next) {
       summary: summary[0],
       data: products,
       pagination: {
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
+        page: pageNum,
+        limit: limitNum,
         total,
-        totalPages: Math.ceil(total / parseInt(limit, 10)) || 1,
+        totalPages: Math.ceil(total / limitNum) || 1,
       },
     });
   } catch (err) {
@@ -85,8 +87,10 @@ async function getInventory(req, res, next) {
 // Admin: Get inventory movements history
 async function getMovements(req, res, next) {
   try {
-    const { page = 1, limit = 20, product_id, type } = req.query;
-    const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+    const { page = 1, limit = 20, product_id, type, search } = req.query;
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+    const offset = (pageNum - 1) * limitNum;
     const params = [];
     const countParams = [];
     let whereClauses = [];
@@ -103,10 +107,20 @@ async function getMovements(req, res, next) {
       countParams.push(type);
     }
 
+    if (search && search.trim() !== '') {
+      const term = `%${search.trim()}%`;
+      whereClauses.push('(p.name LIKE ? OR p.sku LIKE ? OR im.reason LIKE ?)');
+      params.push(term, term, term);
+      countParams.push(term, term, term);
+    }
+
     const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
     const [countRows] = await pool.query(
-      `SELECT COUNT(im.id) as total FROM inventory_movements im ${whereSql}`,
+      `SELECT COUNT(im.id) as total
+       FROM inventory_movements im
+       LEFT JOIN products p ON im.product_id = p.id
+       ${whereSql}`,
       countParams
     );
     const total = countRows[0].total;
@@ -125,17 +139,17 @@ async function getMovements(req, res, next) {
       LIMIT ? OFFSET ?
     `;
 
-    params.push(parseInt(limit, 10), parseInt(offset, 10));
+    params.push(limitNum, offset);
     const [movements] = await pool.query(query, params);
 
     return res.json({
       success: true,
       data: movements,
       pagination: {
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
+        page: pageNum,
+        limit: limitNum,
         total,
-        totalPages: Math.ceil(total / parseInt(limit, 10)) || 1,
+        totalPages: Math.ceil(total / limitNum) || 1,
       },
     });
   } catch (err) {

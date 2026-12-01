@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ChevronDown, HelpCircle } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -28,7 +29,8 @@ export default function FaqPage() {
             return (
               <div
                 key={idx}
-                className="bg-white rounded-2xl border border-[#F5DCE5] card-shadow overflow-hidden transition-all"
+                style={{ animationDelay: `${idx * 60}ms` }}
+                className="bg-white rounded-2xl border border-[#F5DCE5] card-shadow card-hover overflow-hidden transition-all animate-fade-up"
               >
                 <button
                   onClick={() => setOpenIdx(isOpen ? -1 : idx)}
@@ -43,11 +45,21 @@ export default function FaqPage() {
                     }`}
                   />
                 </button>
-                {isOpen && (
-                  <div className="px-5 pb-5 text-xs text-[#343039] leading-relaxed border-t border-[#F5DCE5]/50 pt-3">
-                    {faq.a}
-                  </div>
-                )}
+                <AnimatePresence initial={false}>
+                  {isOpen && (
+                    <motion.div
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+                      className="overflow-hidden"
+                    >
+                      <div className="px-5 pb-5 text-xs text-[#343039] leading-relaxed border-t border-[#F5DCE5]/50 pt-3">
+                        {faq.a}
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             );
           })}

@@ -6,14 +6,17 @@ import { ArrowRight, Sparkles, ShieldCheck, Heart, Award, CheckCircle2 } from 'l
 import HeroBanner from '../components/HeroBanner';
 import CategoryList from '../components/CategoryList';
 import ProductCard from '../components/ProductCard';
+import PackCard from '../components/PackCard';
 import SuggestedProductsSection from '../components/SuggestedProductsSection';
 import Reveal from '../components/Reveal';
+import AnimatedText from '../components/AnimatedText';
 import { productService, categoryService } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
 export default function HomePage() {
   const { t } = useLanguage();
   const [featuredProducts, setFeaturedProducts] = useState([]);
+  const [packs, setPacks] = useState([]);
   const [categories, setCategories] = useState([]);
   const [recentPurchasedIds, setRecentPurchasedIds] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -33,11 +36,15 @@ export default function HomePage() {
 
     Promise.all([
       productService.getFeatured(8),
+      productService.getProducts({ is_pack: 'true', limit: 8 }),
       categoryService.getCategories(),
     ])
-      .then(([prodRes, catRes]) => {
+      .then(([prodRes, packRes, catRes]) => {
         if (prodRes.data && prodRes.data.data) {
           setFeaturedProducts(prodRes.data.data);
+        }
+        if (packRes.data && packRes.data.data) {
+          setPacks(packRes.data.data);
         }
         if (catRes.data && catRes.data.data) {
           setCategories(catRes.data.data);
@@ -55,21 +62,9 @@ export default function HomePage() {
       {/* 2. Shop by Category */}
       <CategoryList categories={categories} />
 
-      {/* Personalized suggestions after previous purchases */}
-      {recentPurchasedIds.length > 0 && (
-        <section className="py-14 bg-[#FFF9F7] border-t border-[#F5DCE5]">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <SuggestedProductsSection
-              productIds={recentPurchasedIds}
-              title={t('home.recentTitle')}
-              subtitle={t('home.recentSubtitle')}
-              limit={4}
-            />
-          </div>
-        </section>
-      )}
+      
 
-      {/* 3. Popular / Featured Products Section */}
+      {/* 3. Popular / Featured Products Section (Products First) */}
       <section className="py-14 bg-white border-y border-[#F5DCE5]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <Reveal>
@@ -78,7 +73,7 @@ export default function HomePage() {
                 {t('home.featuredEyebrow')}
               </span>
               <h2 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F]">
-                {t('home.featuredTitle')}
+                <AnimatedText text={t('home.featuredTitle')} />
               </h2>
               <p className="text-xs sm:text-sm text-[#6f6877]">
                 {t('home.featuredSubtitle')}
@@ -114,6 +109,53 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* 4. Dedicated Packs & Coffrets Section */}
+      {packs.length > 0 && (
+        <section className="py-14 bg-gradient-to-r from-[#54243F]/[0.04] via-[#F5DCE5]/35 to-[#54243F]/[0.04] border-b border-[#F5DCE5]">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <Reveal>
+              <div className="text-center max-w-2xl mx-auto mb-10 space-y-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest bg-[#54243F] text-[#E9A5BE] px-4 py-1 rounded-full">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>{t('home.packsBadge')}</span>
+                </span>
+                <h2 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F]">
+                  <AnimatedText text={t('home.packsTitle')} />
+                </h2>
+                <p className="text-xs sm:text-sm text-[#6f6877]">
+                  {t('home.packsSubtitle')}
+                </p>
+              </div>
+            </Reveal>
+
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
+              {packs.map((pack, idx) => (
+                <Reveal key={pack.id} delay={idx * 70}>
+                  <PackCard pack={pack} />
+                </Reveal>
+              ))}
+            </div>
+          </div>
+        </section>
+      )}
+
+{/* Personalized suggestions after previous purchases (deduplicated from featured & packs) */}
+      <section className="py-14 bg-[#FFF9F7] border-t border-[#F5DCE5]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <SuggestedProductsSection
+            productIds={recentPurchasedIds}
+            excludeIds={[
+              ...featuredProducts.map((p) => p.id),
+              ...packs.map((p) => p.id),
+            ]}
+            allowEmptyAnchor={true}
+            skipFetch={loading}
+            title={t('home.recentTitle')}
+            subtitle={t('home.recentSubtitle')}
+            limit={4}
+          />
+        </div>
+      </section>
       {/* 4. Brand Story & Commitment Banner */}
       <section className="py-16 bg-[#FFF9F7]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -124,7 +166,7 @@ export default function HomePage() {
                   {t('home.commitmentBadge')}
                 </span>
                 <h2 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F] leading-tight">
-                  {t('home.commitmentTitle')}
+                  <AnimatedText text={t('home.commitmentTitle')} />
                 </h2>
                 <p className="text-sm text-[#343039] leading-relaxed">
                   {t('home.commitmentBody')}
@@ -132,10 +174,12 @@ export default function HomePage() {
 
                 <div className="space-y-3 pt-2">
                   {(Array.isArray(t('home.commitmentPoints')) ? t('home.commitmentPoints') : []).map((item, index) => (
-                    <div key={index} className="flex items-center gap-2.5 text-xs text-[#343039] font-medium">
-                      <CheckCircle2 className="w-4 h-4 text-[#54243F] shrink-0" />
-                      <span>{item}</span>
-                    </div>
+                    <Reveal key={index} delay={index * 80} variant="left">
+                      <div className="flex items-center gap-2.5 text-xs text-[#343039] font-medium">
+                        <CheckCircle2 className="w-4 h-4 text-[#54243F] shrink-0" />
+                        <span>{item}</span>
+                      </div>
+                    </Reveal>
                   ))}
                 </div>
 
@@ -154,7 +198,9 @@ export default function HomePage() {
                 <div className="relative rounded-3xl overflow-hidden shadow-xl aspect-[4/3] group">
                   <img
                     src="https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=800&q=80"
-                    alt="Rituel Beauté BIYODO"
+                    alt="Rituel Beauté LORA beauty"
+                    loading="lazy"
+                    decoding="async"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
                   />
                 </div>
@@ -169,7 +215,7 @@ export default function HomePage() {
         <div className="max-w-4xl mx-auto px-4 text-center space-y-4">
           <Sparkles className="w-8 h-8 text-[#E9A5BE] mx-auto animate-bounce" />
           <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#FFF9F7]">
-            {t('home.vipTitle')}
+            <AnimatedText text={t('home.vipTitle')} />
           </h2>
           <p className="text-xs sm:text-sm text-[#F5DCE5] max-w-xl mx-auto leading-relaxed">
             {t('home.vipBody')}

@@ -58,9 +58,11 @@
 .card-hover {
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease;
 }
-.card-hover:hover {
-  transform: translateY(-6px);
-  box-shadow: 0 16px 32px -6px rgba(84, 36, 63, 0.14);
+@media (hover: hover) {
+  .card-hover:hover {
+    transform: translateY(-6px);
+    box-shadow: 0 16px 32px -6px rgba(84, 36, 63, 0.14);
+  }
 }
 
 /* Luxury Storefront Animations */
@@ -144,14 +146,80 @@
   animation: progressFill 6s linear forwards;
 }
 
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.995);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes scaleIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes softGlow {
+  0%, 100% {
+    box-shadow: 0 4px 16px rgba(84, 36, 63, 0.14);
+  }
+  50% {
+    box-shadow: 0 6px 24px rgba(233, 165, 190, 0.45);
+  }
+}
+
+.animate-page-enter {
+  animation: pageEnter 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-scale-in {
+  animation: scaleIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-soft-glow {
+  animation: softGlow 3s ease-in-out infinite;
+}
+
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.btn-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-120%) skewX(-18deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
+  transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+.btn-shimmer:hover::after {
+  transform: translateX(120%) skewX(-18deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
   .animate-fade-in,
   .animate-slide-in-right,
   .animate-ken-burns,
   .animate-float-slow,
-  .animate-progress-fill {
+  .animate-progress-fill,
+  .animate-page-enter,
+  .animate-scale-in,
+  .animate-soft-glow {
     animation: none !important;
+  }
+  .btn-shimmer::after {
+    display: none;
   }
   .card-hover:hover {
     transform: none;

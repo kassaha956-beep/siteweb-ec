@@ -30,6 +30,7 @@ export function AdminAuthProvider({ children }) {
       .catch(() => {
         setAdmin(null);
         localStorage.removeItem('biyodo_admin_user');
+        localStorage.removeItem('biyodo_admin_token');
       })
       .finally(() => setLoading(false));
   }, []);

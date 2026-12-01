@@ -3,7 +3,7 @@
 import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { PackageCheck, Search, Truck, Clock, CheckCircle2, AlertCircle, Phone, MapPin, Calendar } from 'lucide-react';
-import { orderService } from '../../services/api';
+import { orderService, resolveImageUrl } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 
 function TrackContent() {
@@ -235,7 +235,7 @@ function TrackContent() {
                     <div key={item.id} className="p-3.5 flex items-center justify-between text-xs">
                       <div className="flex items-center gap-3">
                         <img
-                          src={item.image_url || 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=150&q=80'}
+                          src={resolveImageUrl(item.image_url, 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=150&q=80')}
                           alt={item.product_name}
                           className="w-10 h-10 rounded-xl object-cover"
                         />

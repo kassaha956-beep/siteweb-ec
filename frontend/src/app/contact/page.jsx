@@ -44,7 +44,7 @@ export default function ContactPage() {
                   </div>
                   <div>
                     <h3 className="font-bold text-[#54243F]">{t('contact.phoneTitle')}</h3>
-                    <p className="text-[#6f6877] mt-0.5">+213 555 12 34 56</p>
+                    <p className="text-[#6f6877] mt-0.5">0542 92 75 99 / 0799 24 17 18</p>
                     <p className="text-[10px] text-[#6f6877]">{t('contact.phoneHours')}</p>
                   </div>
                 </div>
@@ -55,7 +55,7 @@ export default function ContactPage() {
                   </div>
                   <div>
                     <h3 className="font-bold text-[#54243F]">{t('contact.emailTitle')}</h3>
-                    <p className="text-[#6f6877] mt-0.5">contact@biyodo.com</p>
+                    <p className="text-[#6f6877] mt-0.5">contact@lora-beauty.com</p>
                     <p className="text-[10px] text-[#6f6877]">{t('contact.emailDelay')}</p>
                   </div>
                 </div>

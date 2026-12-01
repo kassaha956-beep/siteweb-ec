@@ -4,7 +4,11 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { Search, Filter, SlidersHorizontal, ChevronRight, X, RefreshCw } from 'lucide-react';
 import ProductCard from '../../components/ProductCard';
-import { productService, categoryService } from '../../services/api';
+import PackCard from '../../components/PackCard';
+import AdminPagination from '../../components/AdminPagination';
+import AnimatedText from '../../components/AnimatedText';
+import { useDebounce } from '../../hooks/useDebounce';
+import { productService, categoryService, countryService } from '../../services/api';
 import { useLanguage } from '../../context/LanguageContext';
 
 function ShopContent() {
@@ -17,20 +21,24 @@ function ShopContent() {
 
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [countries, setCountries] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
 
   // Filters state
   const [selectedCategory, setSelectedCategory] = useState(initialCategory);
+  const [selectedCountry, setSelectedCountry] = useState('');
   const [search, setSearch] = useState(initialSearch);
+  const debouncedSearch = useDebounce(search, 300);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
-  const [sort, setSort] = useState('newest');
+  const [sort, setSort] = useState('grouped');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+  const [limit, setLimit] = useState(50);
   const [isMobileFilterOpen, setIsMobileFilterOpen] = useState(false);
 
-  // Load categories once
+  // Load categories & countries once
   useEffect(() => {
     categoryService.getCategories()
       .then((res) => {
@@ -39,6 +47,13 @@ function ShopContent() {
         }
       })
       .catch((err) => console.error(err));
+    countryService.getCountries()
+      .then((res) => {
+        if (res.data && res.data.data) {
+          setCountries(res.data.data);
+        }
+      })
+      .catch(() => { });
   }, []);
 
   // Sync state if URL query changes
@@ -55,11 +70,12 @@ function ShopContent() {
     setLoading(true);
     const params = {
       page: currentPage,
-      limit: 12,
+      limit,
       sort,
     };
     if (selectedCategory) params.category = selectedCategory;
-    if (search.trim()) params.search = search.trim();
+    if (selectedCountry) params.country = selectedCountry;
+    if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
     if (minPrice) params.min_price = minPrice;
     if (maxPrice) params.max_price = maxPrice;
     if (inStockOnly) params.in_stock = 'true';
@@ -75,7 +91,7 @@ function ShopContent() {
       })
       .catch((err) => console.error('Error fetching products', err))
       .finally(() => setLoading(false));
-  }, [selectedCategory, search, minPrice, maxPrice, sort, inStockOnly, currentPage]);
+  }, [selectedCategory, selectedCountry, debouncedSearch, minPrice, maxPrice, sort, inStockOnly, currentPage, limit]);
 
   const handleCategoryClick = (slug) => {
     const newCat = selectedCategory === slug ? '' : slug;
@@ -87,10 +103,11 @@ function ShopContent() {
 
   const handleResetFilters = () => {
     setSelectedCategory('');
+    setSelectedCountry('');
     setSearch('');
     setMinPrice('');
     setMaxPrice('');
-    setSort('newest');
+    setSort('grouped');
     setInStockOnly(false);
     setCurrentPage(1);
     router.push('/shop');
@@ -113,9 +130,9 @@ function ShopContent() {
             )}
           </div>
           <h1 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F]">
-            {t('shop.title')}
+            <AnimatedText text={t('shop.title')} />
           </h1>
-          <p className="text-xs sm:text-sm text-[#6f6877] mt-1">
+          <p className="text-xs sm:text-sm text-[#6f6877] mt-1 animate-fade-up">
             {t('shop.subtitle')}
           </p>
         </div>
@@ -145,24 +162,49 @@ function ShopContent() {
             )}
           </div>
 
-          <div className="flex items-center gap-3 w-full md:w-auto justify-between md:justify-end">
+          <div className="flex flex-wrap items-center gap-2.5 w-full md:w-auto justify-between md:justify-end">
             {/* Mobile Filter Toggle */}
             <button
-              onClick={() => setIsMobileFilterOpen(true)}
-              className="md:hidden flex items-center gap-2 px-4 py-2 bg-[#F5DCE5] text-[#54243F] rounded-2xl text-xs font-semibold"
+              type="button"
+              onClick={() => setIsMobileFilterOpen((prev) => !prev)}
+              className="md:hidden flex items-center gap-2 px-3.5 py-2 bg-[#F5DCE5] text-[#54243F] rounded-2xl text-xs font-semibold"
             >
               <Filter className="w-3.5 h-3.5" />
-              <span>{t('shop.filters')}</span>
+              <span>{isMobileFilterOpen ? 'Masquer' : t('shop.filters')}</span>
             </button>
+
+            {/* Country selector at top of page */}
+            {countries.length > 0 && (
+              <select
+                value={selectedCountry}
+                onChange={(e) => {
+                  setSelectedCountry(e.target.value);
+                  setCurrentPage(1);
+                }}
+                aria-label="Filtrer par pays"
+                className="bg-[#FFF9F7] border border-[#E9A5BE] text-[#54243F] text-xs font-medium rounded-2xl px-3 py-2.5 focus:outline-none focus:border-[#54243F]"
+              >
+                <option value=""> Tous les pays</option>
+                {countries.map((co) => (
+                  <option key={co.id} value={co.id}>
+                    {co.flag ? `${co.flag} ` : ''}{co.name}
+                  </option>
+                ))}
+              </select>
+            )}
 
             {/* Sort selector */}
             <div className="flex items-center gap-2">
               <span className="text-xs text-[#6f6877] hidden sm:inline">{t('shop.sortBy')}</span>
               <select
                 value={sort}
-                onChange={(e) => setSort(e.target.value)}
+                onChange={(e) => {
+                  setSort(e.target.value);
+                  setCurrentPage(1);
+                }}
                 className="bg-[#FFF9F7] border border-[#E9A5BE] text-[#54243F] text-xs font-medium rounded-2xl px-3.5 py-2.5 focus:outline-none focus:border-[#54243F]"
               >
+                <option value="grouped">Par Pays & Catégorie</option>
                 <option value="newest">{t('shop.sortNewest')}</option>
                 <option value="price_asc">{t('shop.sortPriceAsc')}</option>
                 <option value="price_desc">{t('shop.sortPriceDesc')}</option>
@@ -174,8 +216,8 @@ function ShopContent() {
 
         {/* Main Layout: Sidebar Filters + Products Grid */}
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* Desktop Filter Sidebar */}
-          <aside className="hidden md:block space-y-6">
+          {/* Filter Sidebar (toggled on mobile, always visible on md+) */}
+          <aside className={`${isMobileFilterOpen ? 'block' : 'hidden'} md:block space-y-6`}>
             {/* Categories */}
             <div className="bg-white p-6 rounded-3xl border border-[#F5DCE5] card-shadow space-y-3">
               <h3 className="font-serif text-sm font-bold text-[#54243F] uppercase tracking-wider">
@@ -184,11 +226,10 @@ function ShopContent() {
               <div className="space-y-1.5 text-xs">
                 <button
                   onClick={() => handleCategoryClick('')}
-                  className={`w-full text-start px-3 py-2 rounded-xl transition-colors ${
-                    selectedCategory === ''
-                      ? 'bg-[#54243F] text-white font-semibold'
-                      : 'text-[#343039] hover:bg-[#F5DCE5]/50'
-                  }`}
+                  className={`w-full text-start px-3 py-2 rounded-xl transition-colors ${selectedCategory === ''
+                    ? 'bg-[#54243F] text-white font-semibold'
+                    : 'text-[#343039] hover:bg-[#F5DCE5]/50'
+                    }`}
                 >
                   {t('shop.allCategories')}
                 </button>
@@ -199,15 +240,13 @@ function ShopContent() {
                       key={cat.id}
                       onClick={() => handleCategoryClick(cat.slug)}
                       style={{ paddingInlineStart: `${12 + Math.min(level, 4) * 14}px` }}
-                      className={`w-full flex items-center justify-between text-start pe-3 py-1.5 rounded-xl transition-colors ${
-                        level > 0 ? 'text-[11px]' : 'text-xs font-semibold'
-                      } ${
-                        selectedCategory === cat.slug
+                      className={`w-full flex items-center justify-between text-start pe-3 py-1.5 rounded-xl transition-colors ${level > 0 ? 'text-[11px]' : 'text-xs font-semibold'
+                        } ${selectedCategory === cat.slug
                           ? 'bg-[#54243F] text-white font-semibold'
                           : level === 0
-                          ? 'text-[#343039] hover:bg-[#F5DCE5]/50'
-                          : 'text-[#6f6877] hover:text-[#54243F] hover:bg-[#F5DCE5]/40'
-                      }`}
+                            ? 'text-[#343039] hover:bg-[#F5DCE5]/50'
+                            : 'text-[#6f6877] hover:text-[#54243F] hover:bg-[#F5DCE5]/40'
+                        }`}
                     >
                       <span className="truncate">
                         {level > 0 ? `↳ ${cat.name}` : cat.name}
@@ -250,7 +289,7 @@ function ShopContent() {
               </div>
             </div>
 
-            {/* In stock checkbox */}
+            {/* In stock checkbox 
             <div className="bg-white p-5 rounded-3xl border border-[#F5DCE5] card-shadow">
               <label className="flex items-center gap-2 cursor-pointer text-xs font-medium text-[#54243F]">
                 <input
@@ -261,7 +300,7 @@ function ShopContent() {
                 />
                 <span>{t('shop.inStockOnly')}</span>
               </label>
-            </div>
+            </div>*/}
 
             {/* Reset Button */}
             <button
@@ -299,33 +338,35 @@ function ShopContent() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-                  {products.map((prod) => (
-                    <ProductCard key={prod.id} product={prod} />
-                  ))}
+                <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
+                  {products.map((prod) =>
+                    prod.is_pack === 1 || prod.is_pack === true ? (
+                      <PackCard key={prod.id} pack={prod} />
+                    ) : (
+                      <ProductCard key={prod.id} product={prod} />
+                    )
+                  )}
                 </div>
 
-                {/* Pagination */}
-                {pagination.totalPages > 1 && (
-                  <div className="flex justify-center items-center gap-2 mt-12">
-                    {[...Array(pagination.totalPages)].map((_, i) => {
-                      const pageNum = i + 1;
-                      return (
-                        <button
-                          key={pageNum}
-                          onClick={() => setCurrentPage(pageNum)}
-                          className={`w-10 h-10 rounded-2xl text-xs font-bold transition-all ${
-                            currentPage === pageNum
-                              ? 'bg-[#54243F] text-white shadow-md'
-                              : 'bg-white text-[#54243F] border border-[#F5DCE5] hover:bg-[#F5DCE5]'
-                          }`}
-                        >
-                          {pageNum}
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
+                {/* Scalable Pagination with per-page selector */}
+                <div className="mt-10 rounded-3xl overflow-hidden border border-[#F5DCE5] bg-white card-shadow">
+                  <AdminPagination
+                    page={pagination.page || currentPage}
+                    totalPages={pagination.totalPages}
+                    total={pagination.total}
+                    limit={limit}
+                    onPageChange={(newPage) => {
+                      setCurrentPage(newPage);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    onLimitChange={(newLimit) => {
+                      setLimit(newLimit);
+                      setCurrentPage(1);
+                    }}
+                    pageSizeOptions={[24, 50, 100]}
+                    itemLabel="produits"
+                  />
+                </div>
               </>
             )}
           </div>

@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { Heart, Shield, Award, ArrowRight } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
+import Reveal from '../../components/Reveal';
 
 export default function AboutPage() {
   const { t } = useLanguage();
@@ -28,29 +29,33 @@ export default function AboutPage() {
 
         {/* Feature section */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-10 items-center">
-          <div className="rounded-3xl overflow-hidden shadow-xl border border-[#F5DCE5] aspect-square">
-            <img
-              src="https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=800&q=80"
-              alt="Laboratoire BIYODO"
-              className="w-full h-full object-cover"
-            />
-          </div>
-          <div className="space-y-6 text-xs sm:text-sm text-[#343039] leading-relaxed">
-            <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#54243F]">
-              {t('about.craftTitle')}
-            </h2>
-            <p>{t('about.craftP1')}</p>
-            <p>{t('about.craftP2')}</p>
-            <div className="pt-2">
-              <Link
-                href="/shop"
-                className="inline-flex items-center gap-2 bg-[#54243F] text-white px-6 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider hover:bg-[#431a32] shadow-md transition-all"
-              >
-                <span>{t('about.cta')}</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
+          <Reveal variant="left">
+            <div className="rounded-3xl overflow-hidden shadow-xl border border-[#F5DCE5] aspect-square group">
+              <img
+                src="https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=800&q=80"
+                alt="Laboratoire LORA beauty"
+                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700"
+              />
             </div>
-          </div>
+          </Reveal>
+          <Reveal variant="right" delay={100}>
+            <div className="space-y-6 text-xs sm:text-sm text-[#343039] leading-relaxed">
+              <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#54243F]">
+                {t('about.craftTitle')}
+              </h2>
+              <p>{t('about.craftP1')}</p>
+              <p>{t('about.craftP2')}</p>
+              <div className="pt-2">
+                <Link
+                  href="/shop"
+                  className="btn-shimmer inline-flex items-center gap-2 bg-[#54243F] text-white px-6 py-3 rounded-2xl font-bold text-xs uppercase tracking-wider hover:bg-[#431a32] shadow-md transition-all"
+                >
+                  <span>{t('about.cta')}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </div>
+            </div>
+          </Reveal>
         </div>
 
         {/* Values 3-cards */}
@@ -58,13 +63,15 @@ export default function AboutPage() {
           {values.map((val, idx) => {
             const Icon = icons[idx] || Heart;
             return (
-              <div key={idx} className="bg-white p-6 rounded-3xl border border-[#F5DCE5] card-shadow space-y-3 text-center">
-                <div className="w-12 h-12 rounded-2xl bg-[#F5DCE5] text-[#54243F] flex items-center justify-center mx-auto">
-                  <Icon className="w-6 h-6" />
+              <Reveal key={idx} delay={idx * 90}>
+                <div className="bg-white p-6 rounded-3xl border border-[#F5DCE5] card-shadow card-hover space-y-3 text-center h-full">
+                  <div className="w-12 h-12 rounded-2xl bg-[#F5DCE5] text-[#54243F] flex items-center justify-center mx-auto">
+                    <Icon className="w-6 h-6" />
+                  </div>
+                  <h3 className="font-serif font-bold text-base text-[#54243F]">{val.title}</h3>
+                  <p className="text-xs text-[#6f6877]">{val.desc}</p>
                 </div>
-                <h3 className="font-serif font-bold text-base text-[#54243F]">{val.title}</h3>
-                <p className="text-xs text-[#6f6877]">{val.desc}</p>
-              </div>
+              </Reveal>
             );
           })}
         </div>

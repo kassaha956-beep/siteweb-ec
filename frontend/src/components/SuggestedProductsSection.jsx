@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Sparkles } from 'lucide-react';
 import ProductCard from './ProductCard';
+import Reveal from './Reveal';
 import { productService } from '../services/api';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -11,8 +12,10 @@ import { useLanguage } from '../context/LanguageContext';
  */
 export default function SuggestedProductsSection({
   productIds = [],
+  excludeIds = [],
   initialProducts = null,
   allowEmptyAnchor = false,
+  skipFetch = false,
   title,
   subtitle,
   limit = 4,
@@ -27,8 +30,13 @@ export default function SuggestedProductsSection({
   );
 
   const serializedIds = productIds.filter(Boolean).join(',');
+  const serializedExcludeIds = excludeIds.filter(Boolean).join(',');
 
   useEffect(() => {
+    if (skipFetch) {
+      return;
+    }
+
     if (Array.isArray(initialProducts) && initialProducts.length > 0) {
       setSuggestions(initialProducts);
       setLoading(false);
@@ -44,7 +52,9 @@ export default function SuggestedProductsSection({
     let cancelled = false;
     setLoading(true);
 
-    const params = serializedIds ? { productIds: serializedIds, limit } : { limit };
+    const params = { limit };
+    if (serializedIds) params.productIds = serializedIds;
+    if (serializedExcludeIds) params.excludeIds = serializedExcludeIds;
 
     productService
       .getSuggestions(params)
@@ -63,7 +73,7 @@ export default function SuggestedProductsSection({
     return () => {
       cancelled = true;
     };
-  }, [serializedIds, limit, initialProducts, allowEmptyAnchor]);
+  }, [serializedIds, serializedExcludeIds, limit, initialProducts, allowEmptyAnchor, skipFetch]);
 
   if (!loading && suggestions.length === 0) {
     return null;
@@ -96,8 +106,10 @@ export default function SuggestedProductsSection({
           </div>
         ) : (
           <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-            {suggestions.map((item) => (
-              <ProductCard key={item.id} product={item} />
+            {suggestions.map((item, idx) => (
+              <Reveal key={item.id} delay={idx * 70}>
+                <ProductCard product={item} />
+              </Reveal>
             ))}
           </div>
         )}

@@ -12,12 +12,24 @@ import {
   X,
   Search,
 } from 'lucide-react';
-import { adminService } from '../../../services/api';
+import { adminService, resolveImageUrl } from '../../../services/api';
+import AdminPagination from '../../../components/AdminPagination';
+import { useDebounce } from '../../../hooks/useDebounce';
 
 export default function AdminInventoryPage() {
   const [activeTab, setActiveTab] = useState('stock'); // 'stock' | 'movements'
   const [filter, setFilter] = useState('all'); // 'all' | 'low' | 'out'
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 300);
+  const [stockPage, setStockPage] = useState(1);
+  const [stockLimit, setStockLimit] = useState(20);
+  const [stockPagination, setStockPagination] = useState({ page: 1, totalPages: 1, total: 0 });
+  const [movType, setMovType] = useState('');
+  const [movSearch, setMovSearch] = useState('');
+  const debouncedMovSearch = useDebounce(movSearch, 300);
+  const [movPage, setMovPage] = useState(1);
+  const [movLimit, setMovLimit] = useState(20);
+  const [movPagination, setMovPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [inventory, setInventory] = useState([]);
   const [summary, setSummary] = useState(null);
   const [movements, setMovements] = useState([]);
@@ -33,11 +45,12 @@ export default function AdminInventoryPage() {
 
   const loadInventory = () => {
     setLoading(true);
-    adminService.getInventory({ filter, search })
+    adminService.getInventory({ filter, search: debouncedSearch, page: stockPage, limit: stockLimit })
       .then((res) => {
         if (res.data && res.data.success) {
           setInventory(res.data.data);
           setSummary(res.data.summary);
+          if (res.data.pagination) setStockPagination(res.data.pagination);
         }
       })
       .catch((err) => console.error(err))
@@ -46,10 +59,16 @@ export default function AdminInventoryPage() {
 
   const loadMovements = () => {
     setLoading(true);
-    adminService.getMovements({ limit: 40 })
+    adminService.getMovements({
+      page: movPage,
+      limit: movLimit,
+      type: movType || undefined,
+      search: debouncedMovSearch || undefined,
+    })
       .then((res) => {
         if (res.data && res.data.success) {
           setMovements(res.data.data);
+          if (res.data.pagination) setMovPagination(res.data.pagination);
         }
       })
       .catch((err) => console.error(err))
@@ -62,7 +81,7 @@ export default function AdminInventoryPage() {
     } else {
       loadMovements();
     }
-  }, [activeTab, filter, search]);
+  }, [activeTab, filter, debouncedSearch, stockPage, stockLimit, movType, debouncedMovSearch, movPage, movLimit]);
 
   const handleOpenAdjust = (prod) => {
     setSelectedProduct(prod);
@@ -186,7 +205,7 @@ export default function AdminInventoryPage() {
           <div className="bg-white p-4 rounded-3xl border border-[#F5DCE5] card-shadow flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex gap-2">
               <button
-                onClick={() => setFilter('all')}
+                onClick={() => { setFilter('all'); setStockPage(1); }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                   filter === 'all' ? 'bg-[#54243F] text-white' : 'bg-[#FFF9F7] text-[#54243F] hover:bg-[#F5DCE5]'
                 }`}
@@ -194,7 +213,7 @@ export default function AdminInventoryPage() {
                 Tous ({summary?.total_products || 0})
               </button>
               <button
-                onClick={() => setFilter('low')}
+                onClick={() => { setFilter('low'); setStockPage(1); }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                   filter === 'low' ? 'bg-amber-600 text-white' : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
                 }`}
@@ -202,7 +221,7 @@ export default function AdminInventoryPage() {
                 Stock Faible ({summary?.low_stock_count || 0})
               </button>
               <button
-                onClick={() => setFilter('out')}
+                onClick={() => { setFilter('out'); setStockPage(1); }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
                   filter === 'out' ? 'bg-red-600 text-white' : 'bg-red-50 text-red-800 hover:bg-red-100'
                 }`}
@@ -216,7 +235,7 @@ export default function AdminInventoryPage() {
                 type="text"
                 placeholder="Rechercher soin, SKU..."
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => { setSearch(e.target.value); setStockPage(1); }}
                 className="w-full pl-9 pr-3 py-1.5 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7]"
               />
               <Search className="w-3.5 h-3.5 text-[#54243F] absolute left-3 top-2.5" />
@@ -242,7 +261,7 @@ export default function AdminInventoryPage() {
                     <tr key={item.id} className="hover:bg-[#FFF9F7]/40 transition-colors">
                       <td className="p-4 flex items-center gap-3">
                         <img
-                          src={item.primary_image || 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=150&q=80'}
+                          src={resolveImageUrl(item.primary_image, 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=150&q=80')}
                           alt={item.name}
                           className="w-10 h-10 rounded-xl object-cover border border-[#F5DCE5]"
                         />
@@ -280,14 +299,66 @@ export default function AdminInventoryPage() {
                 </tbody>
               </table>
             </div>
+            <AdminPagination
+              page={stockPagination.page || stockPage}
+              totalPages={stockPagination.totalPages}
+              total={stockPagination.total}
+              limit={stockLimit}
+              onPageChange={(newPage) => setStockPage(newPage)}
+              onLimitChange={(newLimit) => {
+                setStockLimit(newLimit);
+                setStockPage(1);
+              }}
+              itemLabel="produits"
+            />
           </div>
         </div>
       )}
 
       {/* Movements Tab */}
       {activeTab === 'movements' && (
-        <div className="bg-white rounded-3xl border border-[#F5DCE5] card-shadow overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="space-y-4">
+          <div className="bg-white p-4 rounded-3xl border border-[#F5DCE5] card-shadow flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex flex-wrap gap-2">
+              {[
+                { val: '', label: 'Tous' },
+                { val: 'in', label: 'Entrées' },
+                { val: 'out', label: 'Sorties' },
+                { val: 'adjustment', label: 'Ajustements' },
+              ].map((opt) => (
+                <button
+                  key={opt.val || 'all'}
+                  onClick={() => {
+                    setMovType(opt.val);
+                    setMovPage(1);
+                  }}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-colors ${
+                    movType === opt.val
+                      ? 'bg-[#54243F] text-white'
+                      : 'bg-[#FFF9F7] text-[#54243F] hover:bg-[#F5DCE5]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <div className="relative w-full sm:w-64">
+              <input
+                type="text"
+                placeholder="Rechercher produit, motif..."
+                value={movSearch}
+                onChange={(e) => {
+                  setMovSearch(e.target.value);
+                  setMovPage(1);
+                }}
+                className="w-full pl-9 pr-3 py-1.5 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7]"
+              />
+              <Search className="w-3.5 h-3.5 text-[#54243F] absolute left-3 top-2.5" />
+            </div>
+          </div>
+
+          <div className="bg-white rounded-3xl border border-[#F5DCE5] card-shadow overflow-hidden">
+            <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-[#FFF9F7] text-[#54243F] uppercase tracking-wider text-[10px] font-bold border-b border-[#F5DCE5]">
                 <tr>
@@ -335,6 +406,19 @@ export default function AdminInventoryPage() {
               </tbody>
             </table>
           </div>
+          <AdminPagination
+            page={movPagination.page || movPage}
+            totalPages={movPagination.totalPages}
+            total={movPagination.total}
+            limit={movLimit}
+            onPageChange={(newPage) => setMovPage(newPage)}
+            onLimitChange={(newLimit) => {
+              setMovLimit(newLimit);
+              setMovPage(1);
+            }}
+            itemLabel="mouvements"
+          />
+        </div>
         </div>
       )}
 

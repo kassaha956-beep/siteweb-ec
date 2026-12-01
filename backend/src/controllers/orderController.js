@@ -4,6 +4,8 @@ const { ensureAllFeaturesSchema } = require('../config/ensureAllFeaturesSchema')
 const { orderCreateSchema, orderAssignSchema } = require('../validators');
 const { getSuggestedProducts } = require('../services/recommendationService');
 const { logActivity } = require('../services/auditService');
+const { validateOrderAntiFraud } = require('../services/antiFraudService');
+const { getClientIp } = require('../middleware/securityMiddleware');
 
 function generateOrderReference() {
   const dateStr = new Date().toISOString().slice(0, 10).replace(/-/g, '');
@@ -16,6 +18,11 @@ async function createOrder(req, res, next) {
   try {
     await ensureAllFeaturesSchema();
     const validated = orderCreateSchema.parse(req.body);
+    const normalizedPhone = await validateOrderAntiFraud({
+      phone: validated.phone,
+      clientIp: getClientIp(req),
+    });
+    validated.phone = normalizedPhone;
     const deliveryType = validated.delivery_type === 'stop_desk' ? 'stop_desk' : 'home';
 
     // 1. Fetch Wilaya to get authoritative delivery fee
@@ -355,6 +362,7 @@ async function getAdminOrders(req, res, next) {
       limit = 15,
       search,
       status,
+      call_status,
       wilaya_id,
       date_from,
       date_to,
@@ -362,7 +370,9 @@ async function getAdminOrders(req, res, next) {
       assigned_worker_id,
     } = req.query;
 
-    const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 15, 1), 100);
+    const offset = (pageNum - 1) * limitNum;
     const params = [];
     const countParams = [];
     let whereClauses = [];
@@ -378,6 +388,12 @@ async function getAdminOrders(req, res, next) {
       whereClauses.push('o.status = ?');
       params.push(status);
       countParams.push(status);
+    }
+
+    if (call_status) {
+      whereClauses.push('o.call_status = ?');
+      params.push(call_status);
+      countParams.push(call_status);
     }
 
     if (wilaya_id) {
@@ -429,6 +445,8 @@ async function getAdminOrders(req, res, next) {
         MAX(p.payment_status) as payment_status,
         MAX(oa.worker_id) as assigned_worker_id,
         MAX(aw.full_name) as assigned_worker_name,
+        EXISTS(SELECT 1 FROM phone_blacklist pb WHERE pb.phone = o.phone) as is_blacklisted,
+        (SELECT COUNT(*) FROM orders o2 WHERE o2.phone = o.phone AND o2.status IN ('cancelled', 'returned')) as cancelled_history_count,
         COUNT(oi.id) as items_count,
         GROUP_CONCAT(
           CONCAT(oi.quantity, 'x ', oi.product_name, IF(oi.variant_label IS NOT NULL, CONCAT(' (', oi.variant_label, ')'), ''))
@@ -447,17 +465,17 @@ async function getAdminOrders(req, res, next) {
       LIMIT ? OFFSET ?
     `;
 
-    params.push(parseInt(limit, 10), parseInt(offset, 10));
+    params.push(limitNum, offset);
     const [orders] = await pool.query(query, params);
 
     return res.json({
       success: true,
       data: orders,
       pagination: {
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
+        page: pageNum,
+        limit: limitNum,
         total,
-        totalPages: Math.ceil(total / parseInt(limit, 10)) || 1,
+        totalPages: Math.ceil(total / limitNum) || 1,
       },
     });
   } catch (err) {
@@ -530,7 +548,7 @@ async function updateOrderStatus(req, res, next) {
     const { id } = req.params;
     const { status, tracking_number, courier_name, notes } = req.body;
 
-    const validStatuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'];
+    const validStatuses = ['pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'returned'];
     if (!validStatuses.includes(status)) {
       return res.status(400).json({
         success: false,
@@ -606,8 +624,8 @@ async function updateOrderStatus(req, res, next) {
       }
 
       // 2. Stock Restoration Logic:
-      // If moving to cancelled and stock WAS previously deducted
-      const needsRestoration = status === 'cancelled' && isCurrentlyStockDeducted;
+      // If moving to cancelled or returned and stock WAS previously deducted
+      const needsRestoration = ['cancelled', 'returned'].includes(status) && isCurrentlyStockDeducted;
 
       if (needsRestoration) {
         for (const item of items) {
@@ -647,7 +665,7 @@ async function updateOrderStatus(req, res, next) {
       let deliveryStatus = 'preparing';
       if (status === 'shipped') deliveryStatus = 'in_transit';
       if (status === 'delivered') deliveryStatus = 'delivered';
-      if (status === 'cancelled') deliveryStatus = 'failed';
+      if (status === 'cancelled' || status === 'returned') deliveryStatus = 'failed';
 
       await conn.query(
         `UPDATE deliveries SET 
@@ -766,6 +784,61 @@ async function assignOrder(req, res, next) {
   }
 }
 
+// Admin / Operator: Update call-center confirmation attempt status
+async function updateCallStatus(req, res, next) {
+  try {
+    await ensureAllFeaturesSchema();
+    const { id } = req.params;
+    const { call_status } = req.body;
+
+    const validCallStatuses = [
+      'none',
+      'attempt_1',
+      'attempt_2',
+      'attempt_3',
+      'no_answer',
+      'wrong_number',
+      'confirmed_phone',
+    ];
+    if (!validCallStatuses.includes(call_status)) {
+      return res.status(400).json({ success: false, message: 'Statut d’appel invalide.' });
+    }
+
+    const [rows] = await pool.query('SELECT id, order_reference, call_attempts FROM orders WHERE id = ?', [id]);
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Commande introuvable.' });
+    }
+
+    const shouldIncrement = ['attempt_1', 'attempt_2', 'attempt_3', 'no_answer', 'wrong_number'].includes(call_status);
+    const nextAttempts = shouldIncrement ? Number(rows[0].call_attempts || 0) + 1 : Number(rows[0].call_attempts || 0);
+
+    await pool.query(
+      'UPDATE orders SET call_status = ?, call_attempts = ?, last_call_at = NOW() WHERE id = ?',
+      [call_status, nextAttempts, id]
+    );
+
+    await logActivity({
+      actor: req.admin,
+      action: 'order_call_updated',
+      entity: 'order',
+      entityId: Number(id),
+      details: `Appel #${rows[0].order_reference} : ${call_status} (Tentatives: ${nextAttempts})`,
+    });
+
+    return res.json({
+      success: true,
+      message: 'Statut d’appel mis à jour.',
+      data: {
+        order_id: Number(id),
+        call_status,
+        call_attempts: nextAttempts,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   createOrder,
   trackOrder,
@@ -773,4 +846,5 @@ module.exports = {
   getAdminOrder,
   updateOrderStatus,
   assignOrder,
+  updateCallStatus,
 };

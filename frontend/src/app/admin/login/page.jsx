@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Lock, Mail, AlertCircle, Sparkles, ArrowRight } from 'lucide-react';
+import { Lock, User, AlertCircle, Sparkles, ArrowRight } from 'lucide-react';
 import { useAdminAuth } from '../../../context/AdminAuthContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import LanguageSwitcher from '../../../components/LanguageSwitcher';
@@ -12,8 +12,8 @@ export default function AdminLoginPage() {
   const router = useRouter();
   const { login } = useAdminAuth();
 
-  const [email, setEmail] = useState('admin@biyodo.com');
-  const [password, setPassword] = useState('admin123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -53,7 +53,7 @@ export default function AdminLoginPage() {
             <span>{t('admin.login.restricted')}</span>
           </div>
           <h1 className="font-serif text-3xl sm:text-4xl font-bold tracking-widest text-[#54243F]">
-            BIYODO
+            LORA beauty
           </h1>
           <p className="text-xs text-[#6f6877]">
             {t('admin.login.subtitle')}
@@ -69,21 +69,22 @@ export default function AdminLoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-5">
+          <form onSubmit={handleSubmit} autoComplete="off" className="space-y-5">
             <div>
               <label className="block text-xs font-bold text-[#54243F] mb-1.5 uppercase tracking-wider">
-                {t('admin.login.email')}
+                Email ou nom d&apos;utilisateur
               </label>
               <div className="relative">
                 <input
-                  type="email"
+                  type="text"
                   required
+                  autoComplete="off"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="admin@biyodo.com"
+                  placeholder="Email ou identifiant"
                   className="w-full pl-10 pr-4 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
                 />
-                <Mail className="w-4 h-4 text-[#54243F] absolute left-3.5 top-3.5" />
+                <User className="w-4 h-4 text-[#54243F] absolute left-3.5 top-3.5" />
               </div>
             </div>
 
@@ -95,6 +96,7 @@ export default function AdminLoginPage() {
                 <input
                   type="password"
                   required
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••"
@@ -113,11 +115,6 @@ export default function AdminLoginPage() {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
-
-          {/* Development helper tip */}
-          <div className="p-3 bg-[#FFF9F7] rounded-xl border border-[#F5DCE5] text-[11px] text-[#6f6877] text-center">
-            {t('admin.login.defaultHint')} <strong className="text-[#54243F]">admin@biyodo.com</strong> / <strong className="text-[#54243F]">admin123</strong>
-          </div>
         </div>
       </div>
     </div>

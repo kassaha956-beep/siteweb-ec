@@ -18,16 +18,29 @@ import {
   Download,
   UserCheck,
   Tag,
+  ShieldAlert,
+  PhoneCall,
+  RotateCcw,
+  AlertTriangle,
 } from 'lucide-react';
-import { adminService } from '../../../services/api';
+import { adminService, wilayaService } from '../../../services/api';
+import AdminPagination from '../../../components/AdminPagination';
+import { useDebounce } from '../../../hooks/useDebounce';
 
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [workers, setWorkers] = useState([]);
+  const [wilayas, setWilayas] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebounce(search, 300);
   const [statusFilter, setStatusFilter] = useState('');
+  const [callStatusFilter, setCallStatusFilter] = useState('');
+  const [wilayaFilter, setWilayaFilter] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [assignedToMe, setAssignedToMe] = useState(false);
+  const [limit, setLimit] = useState(15);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -40,6 +53,8 @@ export default function AdminOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState(null);
   const [detailModalOpen, setDetailModalOpen] = useState(false);
   const [statusUpdateLoading, setStatusUpdateLoading] = useState(false);
+  const [callUpdateLoading, setCallUpdateLoading] = useState(false);
+  const [blockLoading, setBlockLoading] = useState(false);
   const [trackingNumber, setTrackingNumber] = useState('');
   const [courierName, setCourierName] = useState('Livraison à Domicile');
   const [orderNotes, setOrderNotes] = useState('');
@@ -51,15 +66,25 @@ export default function AdminOrdersPage() {
         if (res.data?.data) setWorkers(res.data.data);
       })
       .catch(() => {});
+    wilayaService
+      .getWilayas()
+      .then((res) => {
+        if (res.data?.data) setWilayas(res.data.data);
+      })
+      .catch(() => {});
   }, []);
 
   const loadOrders = () => {
     setLoading(true);
     adminService.getOrders({
       page: currentPage,
-      limit: 15,
-      search,
+      limit,
+      search: debouncedSearch,
       status: statusFilter,
+      call_status: callStatusFilter || undefined,
+      wilaya_id: wilayaFilter || undefined,
+      date_from: dateFrom || undefined,
+      date_to: dateTo || undefined,
       assigned_to_me: assignedToMe ? 'true' : undefined,
     })
       .then((res) => {
@@ -73,8 +98,13 @@ export default function AdminOrdersPage() {
   };
 
   useEffect(() => {
+    window.addEventListener('biyodo:new-order', loadOrders);
+    return () => window.removeEventListener('biyodo:new-order', loadOrders);
+  });
+
+  useEffect(() => {
     loadOrders();
-  }, [search, statusFilter, assignedToMe, currentPage]);
+  }, [debouncedSearch, statusFilter, callStatusFilter, wilayaFilter, dateFrom, dateTo, assignedToMe, currentPage, limit]);
 
   const handleOpenDetail = async (orderId) => {
     try {
@@ -107,6 +137,13 @@ export default function AdminOrdersPage() {
       if (!ok) return;
     }
 
+    if (newStatus === 'returned') {
+      const ok = confirm(
+        'Marquer cette commande comme Retournée restituera le stock (si déduit) et comptabilisera les frais de livraison en perte retour. Continuer ?'
+      );
+      if (!ok) return;
+    }
+
     setStatusUpdateLoading(true);
     try {
       await adminService.updateOrderStatus(selectedOrder.id, {
@@ -129,6 +166,46 @@ export default function AdminOrdersPage() {
 
   const handlePrintReceipt = () => {
     window.print();
+  };
+
+  const handleUpdateCallStatus = async (callStatus) => {
+    if (!selectedOrder) return;
+    setCallUpdateLoading(true);
+    try {
+      const res = await adminService.updateOrderCallStatus(selectedOrder.id, callStatus);
+      const updated = res.data?.order;
+      if (updated) {
+        setSelectedOrder((prev) => ({
+          ...prev,
+          call_status: updated.call_status,
+          call_attempts: updated.call_attempts,
+          last_call_at: updated.last_call_at,
+        }));
+      }
+      loadOrders();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Erreur lors de la mise à jour de l’appel');
+    } finally {
+      setCallUpdateLoading(false);
+    }
+  };
+
+  const handleBlockPhone = async (phone, orderRef) => {
+    if (!phone) return;
+    if (!confirm(`Bloquer le numéro ${phone} dans la liste noire ?`)) return;
+    setBlockLoading(true);
+    try {
+      await adminService.addToBlacklist({
+        phone,
+        reason: `Bloqué depuis commande ${orderRef || ''}`.trim(),
+      });
+      alert(`Numéro ${phone} ajouté à la liste noire.`);
+      loadOrders();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Impossible de bloquer ce numéro');
+    } finally {
+      setBlockLoading(false);
+    }
   };
 
   const handleAssignWorker = async (orderId, workerIdVal) => {
@@ -176,8 +253,9 @@ export default function AdminOrdersPage() {
       'Telephone',
       'CodeWilaya',
       'Wilaya',
-      'Commune',
+      'Baladiya',
       'Adresse',
+      'Commentaire',
       'ModeLivraison',
       'StopDesk',
       'Produits',
@@ -192,6 +270,7 @@ export default function AdminOrdersPage() {
       o.wilaya_name || '',
       o.commune,
       o.address,
+      o.order_notes || '',
       o.delivery_type === 'stop_desk' ? 'Stop-Desk' : 'Domicile',
       o.delivery_type === 'stop_desk' ? 'OUI' : 'NON',
       o.items_summary || `${o.items_count} article(s)`,
@@ -217,6 +296,7 @@ export default function AdminOrdersPage() {
     shipped: 'bg-indigo-100 text-indigo-800 border-indigo-200',
     delivered: 'bg-emerald-100 text-emerald-800 border-emerald-200',
     cancelled: 'bg-red-100 text-red-800 border-red-200',
+    returned: 'bg-orange-100 text-orange-800 border-orange-200',
   };
 
   const statusLabels = {
@@ -226,6 +306,27 @@ export default function AdminOrdersPage() {
     shipped: 'Expédiée',
     delivered: 'Livrée',
     cancelled: 'Annulée',
+    returned: 'Retournée',
+  };
+
+  const callStatusLabels = {
+    none: 'Non appelé',
+    attempt_1: 'Tentative 1',
+    attempt_2: 'Tentative 2',
+    attempt_3: 'Tentative 3',
+    no_answer: 'Ne répond pas',
+    wrong_number: 'Numéro erroné',
+    confirmed_phone: 'Confirmée Tél.',
+  };
+
+  const callStatusColors = {
+    none: 'bg-gray-100 text-gray-600 border-gray-200',
+    attempt_1: 'bg-sky-50 text-sky-700 border-sky-200',
+    attempt_2: 'bg-amber-50 text-amber-700 border-amber-200',
+    attempt_3: 'bg-orange-50 text-orange-700 border-orange-200',
+    no_answer: 'bg-rose-50 text-rose-700 border-rose-200',
+    wrong_number: 'bg-red-100 text-red-700 border-red-200',
+    confirmed_phone: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   };
 
   return (
@@ -312,7 +413,63 @@ export default function AdminOrdersPage() {
             <option value="shipped">Expédiées</option>
             <option value="delivered">Livrées</option>
             <option value="cancelled">Annulées</option>
+            <option value="returned">Retournées (Retours)</option>
           </select>
+
+          <select
+            value={callStatusFilter}
+            onChange={(e) => {
+              setCallStatusFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="text-xs px-3 py-2.5 border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F] w-full sm:w-auto"
+          >
+            <option value="">Tous appels (Call Center)</option>
+            <option value="none">Non appelé</option>
+            <option value="attempt_1">Tentative 1</option>
+            <option value="attempt_2">Tentative 2</option>
+            <option value="attempt_3">Tentative 3</option>
+            <option value="no_answer">Ne répond pas</option>
+            <option value="wrong_number">Numéro erroné</option>
+            <option value="confirmed_phone">Confirmée Tél.</option>
+          </select>
+
+          <select
+            value={wilayaFilter}
+            onChange={(e) => {
+              setWilayaFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="text-xs px-3 py-2.5 border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F] w-full sm:w-auto"
+          >
+            <option value="">Toutes wilayas</option>
+            {wilayas.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.code} - {w.name}
+              </option>
+            ))}
+          </select>
+
+          <input
+            type="date"
+            value={dateFrom}
+            onChange={(e) => {
+              setDateFrom(e.target.value);
+              setCurrentPage(1);
+            }}
+            title="Date début"
+            className="text-xs px-2.5 py-2 border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F]"
+          />
+          <input
+            type="date"
+            value={dateTo}
+            onChange={(e) => {
+              setDateTo(e.target.value);
+              setCurrentPage(1);
+            }}
+            title="Date fin"
+            className="text-xs px-2.5 py-2 border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F]"
+          />
         </div>
       </div>
 
@@ -365,14 +522,51 @@ export default function AdminOrdersPage() {
                       {ord.order_reference}
                     </td>
                     <td className="p-4">
-                      <p className="font-bold text-[#343039]">{ord.full_name}</p>
-                      <a href={`tel:${ord.phone}`} className="text-[11px] text-[#6f6877] hover:text-[#54243F]">
-                        {ord.phone}
-                      </a>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <p className="font-bold text-[#343039]">{ord.full_name}</p>
+                        {Boolean(ord.is_blacklisted) && (
+                          <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 border border-red-200 font-bold">
+                            <ShieldAlert className="w-3 h-3" />
+                            Bloqué
+                          </span>
+                        )}
+                        {Number(ord.cancelled_history_count || 0) >= 2 && (
+                          <span
+                            className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 font-bold"
+                            title="Nombre d'annulations / retours passés pour ce numéro"
+                          >
+                            <AlertTriangle className="w-3 h-3" />
+                            {ord.cancelled_history_count} annul./retour
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <a href={`tel:${ord.phone}`} className="text-[11px] text-[#6f6877] hover:text-[#54243F]">
+                          {ord.phone}
+                        </a>
+                        {ord.call_status && ord.call_status !== 'none' && (
+                          <span
+                            className={`text-[10px] px-1.5 py-0.5 rounded border font-semibold ${
+                              callStatusColors[ord.call_status] || 'bg-gray-100 text-gray-600 border-gray-200'
+                            }`}
+                          >
+                            📞 {callStatusLabels[ord.call_status] || ord.call_status}
+                            {ord.call_attempts > 0 ? ` (${ord.call_attempts})` : ''}
+                          </span>
+                        )}
+                      </div>
+                      {ord.order_notes && (
+                        <p
+                          className="text-[10px] text-[#54243F] bg-[#FFF9F7] border border-[#F5DCE5] rounded px-1.5 py-0.5 mt-1 max-w-[200px] truncate"
+                          title={ord.order_notes}
+                        >
+                          💬 {ord.order_notes}
+                        </p>
+                      )}
                     </td>
                     <td className="p-4">
                       <p className="font-semibold text-[#343039]">
-                        {ord.wilaya_name}
+                        {ord.wilaya_code ? `${ord.wilaya_code} - ` : ''}{ord.wilaya_name}
                         <span
                           className={`ml-1.5 text-[9px] px-1.5 py-0.5 rounded font-bold ${
                             ord.delivery_type === 'stop_desk'
@@ -383,7 +577,7 @@ export default function AdminOrdersPage() {
                           {ord.delivery_type === 'stop_desk' ? 'Stop-Desk' : 'Domicile'}
                         </span>
                       </p>
-                      <p className="text-[10px] text-[#6f6877]">{ord.commune}</p>
+                      <p className="text-[10px] text-[#6f6877]">Baladiya : {ord.commune}</p>
                     </td>
                     <td className="p-4">
                       {workers.length > 0 ? (
@@ -449,27 +643,19 @@ export default function AdminOrdersPage() {
           </div>
         )}
 
-        {/* Pagination */}
-        {pagination.totalPages > 1 && (
-          <div className="p-4 border-t border-[#F5DCE5] flex justify-between items-center text-xs text-[#6f6877]">
-            <span>Total : {pagination.total} commandes</span>
-            <div className="flex gap-1.5">
-              {[...Array(pagination.totalPages)].map((_, i) => (
-                <button
-                  key={i + 1}
-                  onClick={() => setCurrentPage(i + 1)}
-                  className={`w-7 h-7 rounded-lg font-bold text-xs ${
-                    currentPage === i + 1
-                      ? 'bg-[#54243F] text-white'
-                      : 'border border-[#F5DCE5] bg-white hover:bg-[#F5DCE5]'
-                  }`}
-                >
-                  {i + 1}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <AdminPagination
+          page={pagination.page || currentPage}
+          totalPages={pagination.totalPages}
+          total={pagination.total}
+          limit={limit}
+          onPageChange={(newPage) => setCurrentPage(newPage)}
+          onLimitChange={(newLimit) => {
+            setLimit(newLimit);
+            setCurrentPage(1);
+          }}
+          pageSizeOptions={[15, 25, 50, 100]}
+          itemLabel="commandes"
+        />
       </div>
 
       {/* Order Detail & Status Management Modal */}
@@ -562,6 +748,66 @@ export default function AdminOrdersPage() {
                   >
                     Annuler (Restituer Stock)
                   </button>
+                  <button
+                    disabled={statusUpdateLoading || selectedOrder.status === 'returned'}
+                    onClick={() => handleUpdateStatus('returned')}
+                    className="bg-orange-600 hover:bg-orange-700 text-white px-3 py-1.5 rounded-xl text-xs font-bold transition-colors disabled:opacity-40 inline-flex items-center gap-1"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Marquer Retournée
+                  </button>
+                </div>
+
+                {/* Call Center Queue & Blacklist Quick Bar */}
+                <div className="mt-4 pt-4 border-t border-[#F5DCE5] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#54243F]">
+                      <PhoneCall className="w-3.5 h-3.5" />
+                      <span>Confirmation Téléphonique</span>
+                      <span
+                        className={`text-[10px] px-2 py-0.5 rounded-full border ${
+                          callStatusColors[selectedOrder.call_status || 'none']
+                        }`}
+                      >
+                        {callStatusLabels[selectedOrder.call_status || 'none']} ({selectedOrder.call_attempts || 0} essai(s))
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {[
+                        { key: 'attempt_1', label: 'Tentative 1' },
+                        { key: 'attempt_2', label: 'Tentative 2' },
+                        { key: 'attempt_3', label: 'Tentative 3' },
+                        { key: 'no_answer', label: 'Ne répond pas' },
+                        { key: 'wrong_number', label: 'Numéro erroné' },
+                        { key: 'confirmed_phone', label: 'Confirmée Tél.' },
+                      ].map((btn) => (
+                        <button
+                          key={btn.key}
+                          type="button"
+                          disabled={callUpdateLoading}
+                          onClick={() => handleUpdateCallStatus(btn.key)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                            selectedOrder.call_status === btn.key
+                              ? 'bg-[#54243F] text-white border-[#54243F]'
+                              : 'bg-white text-[#54243F] border-[#E9A5BE] hover:bg-[#FCE8EF]'
+                          }`}
+                        >
+                          {btn.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <button
+                      type="button"
+                      disabled={blockLoading}
+                      onClick={() => handleBlockPhone(selectedOrder.phone, selectedOrder.order_reference)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <ShieldAlert className="w-3.5 h-3.5" />
+                      Bloquer ce numéro
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -604,8 +850,8 @@ export default function AdminOrdersPage() {
                 <p className="font-bold text-base text-[#343039]">{selectedOrder.full_name}</p>
                 <p className="text-[#54243F] font-semibold">Tél : {selectedOrder.phone}</p>
                 {selectedOrder.order_notes && (
-                  <p className="text-[11px] bg-[#FFF9F7] p-2 rounded-lg border border-[#F5DCE5] text-[#6f6877]">
-                    Note : "{selectedOrder.order_notes}"
+                  <p className="text-[11px] bg-[#FFF9F7] p-2.5 rounded-xl border border-[#E9A5BE] text-[#54243F]">
+                    <strong>Commentaire client :</strong> « {selectedOrder.order_notes} »
                   </p>
                 )}
               </div>
@@ -618,7 +864,7 @@ export default function AdminOrdersPage() {
                 <p className="font-bold text-[#343039]">
                   Wilaya : {selectedOrder.wilaya_code} - {selectedOrder.wilaya_name}
                 </p>
-                <p className="text-[#6f6877]">Commune : {selectedOrder.commune}</p>
+                <p className="text-[#6f6877]">Baladiya : {selectedOrder.commune}</p>
                 <p className="text-[#343039]">{selectedOrder.address}</p>
                 <p className="text-emerald-700 font-semibold mt-1">
                   Paiement : Espèces à la livraison (COD)
@@ -627,7 +873,7 @@ export default function AdminOrdersPage() {
             </div>
 
             {/* Items Table */}
-            <div className="bg-white rounded-2xl border border-[#F5DCE5] overflow-hidden">
+            <div className="bg-white rounded-2xl border border-[#F5DCE5] overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-[#FFF9F7] text-[#54243F] font-bold text-[10px] uppercase border-b border-[#F5DCE5]">
                   <tr>
@@ -734,7 +980,7 @@ export default function AdminOrdersPage() {
                 >
                   <div className="flex justify-between items-center border-b border-dashed border-[#E9A5BE] pb-2">
                     <span className="font-serif font-bold text-sm text-[#54243F]">
-                      BIYODO COSMETICS
+                      LORA beauty
                     </span>
                     <span className="font-mono font-bold text-xs text-[#54243F]">
                       #{ord.order_reference}
@@ -753,8 +999,13 @@ export default function AdminOrdersPage() {
                     <p className="font-bold text-[#54243F]">
                       Wilaya {ord.wilaya_code || ''} — {ord.wilaya_name}
                     </p>
-                    <p className="text-[#343039]">Commune : {ord.commune}</p>
+                    <p className="text-[#343039]">Baladiya : {ord.commune}</p>
                     <p className="text-[#6f6877] text-[11px]">{ord.address}</p>
+                    {ord.order_notes && (
+                      <p className="text-[10px] text-[#54243F] italic mt-1">
+                        Commentaire : {ord.order_notes}
+                      </p>
+                    )}
                   </div>
                   <p className="text-[11px] text-[#343039]">
                     <strong>Contenu :</strong> {ord.items_summary || `${ord.items_count} article(s)`}

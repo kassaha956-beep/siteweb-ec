@@ -5,6 +5,7 @@ const { requireAdminAuth } = require('../middleware/authMiddleware');
 
 // Public route for customer checkout wilaya selection
 router.get('/', wilayaController.getWilayas);
+router.get('/:id/communes', wilayaController.getWilayaCommunes);
 router.get('/:id', wilayaController.getWilayaDelivery);
 
 // Admin route to manage wilaya delivery fees

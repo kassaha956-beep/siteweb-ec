@@ -2,9 +2,10 @@ const express = require('express');
 const router = express.Router();
 const couponController = require('../controllers/couponController');
 const { requireAdminAuth } = require('../middleware/authMiddleware');
+const { publicActionLimiter } = require('../middleware/securityMiddleware');
 
 // Customer validation
-router.post('/validate', couponController.validateCoupon);
+router.post('/validate', publicActionLimiter, couponController.validateCoupon);
 
 // Admin routes
 router.get('/', requireAdminAuth, couponController.getCoupons);

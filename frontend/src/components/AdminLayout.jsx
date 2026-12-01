@@ -19,6 +19,13 @@ import {
   Bell,
   CheckCheck,
   Users,
+  Image as ImageIcon,
+  Globe,
+  Receipt,
+  Sparkles,
+  ShieldAlert,
+  Wallet,
+  UserCog,
 } from 'lucide-react';
 import { useAdminAuth } from '../context/AdminAuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -51,15 +58,41 @@ export default function AdminLayout({ children }) {
     if (!admin || pathname === '/admin/login') return;
 
     let isMounted = true;
-    adminService
-      .getNotifications(20)
-      .then((res) => {
-        if (isMounted && res.data?.success) {
-          setNotifications(res.data.data || []);
+    let pollTimer = null;
+    let lastTopId = 0;
+
+    const fetchNotifications = (showToastOnNew = false) => {
+      adminService
+        .getNotifications(20)
+        .then((res) => {
+          if (!isMounted || !res.data?.success) return;
+          const list = res.data.data || [];
+          if (showToastOnNew && lastTopId > 0 && list.length > 0 && list[0].id > lastTopId) {
+            setLiveToast(list[0]);
+            window.dispatchEvent(new CustomEvent('biyodo:new-order', { detail: list[0] }));
+            setTimeout(() => {
+              if (isMounted) setLiveToast(null);
+            }, 6000);
+          }
+          if (list.length > 0) {
+            lastTopId = Math.max(lastTopId, list[0].id);
+          }
+          setNotifications(list);
           setUnreadCount(Number(res.data.unread_count || 0));
+        })
+        .catch(() => {});
+    };
+
+    fetchNotifications(false);
+
+    const startPollingFallback = () => {
+      if (pollTimer || !isMounted) return;
+      pollTimer = setInterval(() => {
+        if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+          fetchNotifications(true);
         }
-      })
-      .catch(() => {});
+      }, 15000);
+    };
 
     const token =
       typeof window !== 'undefined' ? localStorage.getItem('biyodo_admin_token') : null;
@@ -67,30 +100,44 @@ export default function AdminLayout({ children }) {
       ? `${API_BASE_URL}/admin/notifications/stream?token=${encodeURIComponent(token)}`
       : `${API_BASE_URL}/admin/notifications/stream`;
 
-    const eventSource = new EventSource(streamUrl, { withCredentials: true });
-    eventSource.addEventListener('new_order_notification', (event) => {
-      try {
-        const payload = JSON.parse(event.data);
-        if (!isMounted) return;
-        const incoming = Array.isArray(payload.notifications) ? payload.notifications : [];
-        if (incoming.length > 0) {
-          setNotifications((prev) => {
-            const existingIds = new Set(prev.map((n) => n.id));
-            const fresh = incoming.filter((n) => !existingIds.has(n.id));
-            return [...fresh.reverse(), ...prev].slice(0, 25);
-          });
-          setUnreadCount(Number(payload.unread_count || 0));
-          setLiveToast(incoming[incoming.length - 1]);
-          setTimeout(() => {
-            if (isMounted) setLiveToast(null);
-          }, 6000);
+    let eventSource = null;
+    try {
+      eventSource = new EventSource(streamUrl, { withCredentials: true });
+      eventSource.addEventListener('new_order_notification', (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          if (!isMounted) return;
+          const incoming = Array.isArray(payload.notifications) ? payload.notifications : [];
+          if (incoming.length > 0) {
+            lastTopId = Math.max(lastTopId, incoming[incoming.length - 1].id || 0);
+            setNotifications((prev) => {
+              const existingIds = new Set(prev.map((n) => n.id));
+              const fresh = incoming.filter((n) => !existingIds.has(n.id));
+              return [...fresh.reverse(), ...prev].slice(0, 25);
+            });
+            setUnreadCount(Number(payload.unread_count || 0));
+            setLiveToast(incoming[incoming.length - 1]);
+            window.dispatchEvent(new CustomEvent('biyodo:new-order', { detail: incoming[incoming.length - 1] }));
+            setTimeout(() => {
+              if (isMounted) setLiveToast(null);
+            }, 6000);
+          }
+        } catch {}
+      });
+      eventSource.onerror = () => {
+        // Shared hosting without Nginx often closes/buffers SSE; fall back to polling
+        if (eventSource && eventSource.readyState === EventSource.CLOSED) {
+          startPollingFallback();
         }
-      } catch {}
-    });
+      };
+    } catch {
+      startPollingFallback();
+    }
 
     return () => {
       isMounted = false;
-      eventSource.close();
+      if (eventSource) eventSource.close();
+      if (pollTimer) clearInterval(pollTimer);
     };
   }, [admin, pathname]);
 
@@ -132,11 +179,17 @@ export default function AdminLayout({ children }) {
     { label: t('admin.nav.orders'), href: '/admin/orders', icon: ClipboardList, perm: 'ORDERS:view' },
     { label: t('admin.nav.products'), href: '/admin/products', icon: ShoppingBag, perm: 'PRODUCTS:view' },
     { label: t('admin.nav.categories'), href: '/admin/categories', icon: FolderTree, perm: 'PRODUCTS:view' },
+    { label: 'Pays d’Origine', href: '/admin/countries', icon: Globe, perm: 'PRODUCTS:view' },
+    { label: 'Bannières Accueil', href: '/admin/banners', icon: ImageIcon, perm: 'PRODUCTS:view' },
     { label: t('admin.nav.inventory'), href: '/admin/inventory', icon: Boxes, perm: 'PRODUCTS:view' },
+    { label: 'Gestion des Achats', href: '/admin/purchases', icon: Receipt, perm: 'PRODUCTS:view' },
+    { label: 'Charges & Pubs', href: '/admin/expenses', icon: Wallet, perm: 'ORDERS:view' },
+    { label: 'Liste Noire', href: '/admin/blacklist', icon: ShieldAlert, perm: 'ORDERS:view' },
     { label: t('admin.nav.wilayas'), href: '/admin/wilayas', icon: Truck, perm: 'ORDERS:view' },
-    { label: t('admin.nav.coupons'), href: '/admin/coupons', icon: Tag, perm: 'PRODUCTS:edit' },
     { label: t('admin.nav.workers'), href: '/admin/workers', icon: Users, perm: 'EMPLOYEE_MANAGEMENT:view' },
     { label: t('admin.nav.statistics'), href: '/admin/statistics', icon: BarChart3, perm: 'ORDERS:view' },
+    { label: 'Outils SEO', href: '/admin/seo', icon: Sparkles, perm: 'PRODUCTS:view' },
+    { label: 'Mon Compte', href: '/admin/account', icon: UserCog },
   ];
 
   const perms = admin?.permissions || ['*'];
@@ -168,7 +221,7 @@ export default function AdminLayout({ children }) {
           <div className="p-6 border-b border-white/10 flex items-center justify-between">
             <Link href="/admin" className="flex items-center gap-2">
               <span className="font-serif text-2xl font-bold tracking-widest text-[#FFF9F7]">
-                BIYODO
+                LORA beauty
               </span>
               <span className="bg-[#E9A5BE] text-[#54243F] text-[9px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full">
                 Admin
@@ -245,9 +298,9 @@ export default function AdminLayout({ children }) {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-72 flex flex-col min-h-screen">
+      <div className="flex-1 min-w-0 w-full lg:pl-72 flex flex-col min-h-screen overflow-x-hidden">
         {/* Top Navbar */}
-        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-[#F5DCE5] px-6 py-3.5 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 bg-white/90 backdrop-blur-md border-b border-[#F5DCE5] px-3 sm:px-6 py-3.5 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setSidebarOpen(true)}
@@ -310,7 +363,7 @@ export default function AdminLayout({ children }) {
               </button>
 
               {notifOpen && (
-                <div className="absolute right-0 rtl:right-auto rtl:left-0 mt-2 w-80 sm:w-96 bg-white rounded-3xl border border-[#F5DCE5] shadow-2xl z-50 overflow-hidden">
+                <div className="absolute right-0 rtl:right-auto rtl:left-0 mt-2 w-[calc(100vw-2rem)] max-w-sm sm:w-96 bg-white rounded-3xl border border-[#F5DCE5] shadow-2xl z-50 overflow-hidden">
                   <div className="px-4 py-3 bg-[#FFF9F7] border-b border-[#F5DCE5] flex items-center justify-between">
                     <div>
                       <h3 className="font-serif font-bold text-xs text-[#54243F]">
@@ -426,7 +479,7 @@ export default function AdminLayout({ children }) {
         )}
 
         {/* Page Content */}
-        <main className="p-6 sm:p-10 flex-1">{children}</main>
+        <main className="p-3 sm:p-6 lg:p-10 flex-1 min-w-0 w-full overflow-x-hidden">{children}</main>
       </div>
     </div>
   );

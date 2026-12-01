@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, X, AlertCircle, FolderTree } from 'lucide-react';
-import { categoryService, adminService } from '../../../services/api';
+import { categoryService, adminService, resolveImageUrl } from '../../../services/api';
 
 export default function AdminCategoriesPage() {
   const [categories, setCategories] = useState([]);
@@ -185,7 +185,7 @@ export default function AdminCategoriesPage() {
                     <tr key={cat.id} className={`hover:bg-[#FFF9F7]/40 transition-colors ${isSub ? 'bg-[#FFF9F7]/30' : ''}`}>
                       <td className="p-4">
                         <img
-                          src={cat.image_url || 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=150&q=80'}
+                          src={resolveImageUrl(cat.image_url, 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=150&q=80')}
                           alt={cat.name}
                           style={{ marginLeft: `${Math.min(level, 4) * 16}px` }}
                           className={`rounded-xl object-cover border border-[#F5DCE5] ${isSub ? 'w-9 h-9' : 'w-12 h-12'}`}

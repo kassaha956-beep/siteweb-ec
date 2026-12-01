@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { AnimatePresence, motion } from 'framer-motion';
 import { X, Trash2, Plus, Minus, ShoppingBag, ArrowRight, Sparkles } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -45,37 +46,47 @@ export default function CartDrawer() {
     };
   }, [isCartOpen, serializedIds]);
 
-  if (!isCartOpen) return null;
-
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-[#343039]/50 backdrop-blur-sm animate-fade-in"
-        onClick={() => setIsCartOpen(false)}
-      />
+    <AnimatePresence>
+      {isCartOpen && (
+        <div className="fixed inset-0 z-50 overflow-hidden">
+          {/* Backdrop */}
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.25 }}
+            className="absolute inset-0 bg-[#343039]/50 backdrop-blur-sm"
+            onClick={() => setIsCartOpen(false)}
+          />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex pl-10">
-        <div className="w-screen max-w-md bg-[#FFF9F7] shadow-2xl border-l border-[#F5DCE5] flex flex-col animate-slide-in-right">
-          {/* Header */}
-          <div className="p-6 border-b border-[#F5DCE5] flex items-center justify-between bg-white">
-            <div className="flex items-center gap-2">
-              <ShoppingBag className="w-5 h-5 text-[#54243F]" />
-              <h2 className="text-lg font-serif font-bold text-[#54243F]">
-                {t('cart.drawerTitle', { count: cartCount })}
-              </h2>
-            </div>
-            <button
-              onClick={() => setIsCartOpen(false)}
-              className="p-2 text-[#343039] hover:bg-[#F5DCE5] rounded-full transition-colors"
-              aria-label={t('cart.closeCart')}
+          <div className="fixed inset-y-0 right-0 w-full max-w-md flex justify-end pointer-events-none">
+            <motion.div
+              initial={{ x: '100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '100%' }}
+              transition={{ type: 'spring', stiffness: 320, damping: 30 }}
+              className="pointer-events-auto w-full max-w-md bg-[#FFF9F7] shadow-2xl border-l border-[#F5DCE5] flex flex-col overflow-x-hidden"
             >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
+              {/* Header */}
+              <div className="p-4 sm:p-6 border-b border-[#F5DCE5] flex items-center justify-between gap-2 bg-white">
+                <div className="flex items-center gap-2 min-w-0">
+                  <ShoppingBag className="w-5 h-5 text-[#54243F] shrink-0" />
+                  <h2 className="text-base sm:text-lg font-serif font-bold text-[#54243F] truncate">
+                    {t('cart.drawerTitle', { count: cartCount })}
+                  </h2>
+                </div>
+                <button
+                  onClick={() => setIsCartOpen(false)}
+                  className="p-2 text-[#343039] hover:bg-[#F5DCE5] rounded-full transition-colors shrink-0"
+                  aria-label={t('cart.closeCart')}
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
 
-          {/* Cart Items List */}
-          <div className="flex-1 overflow-y-auto p-6 space-y-4">
+              {/* Cart Items List */}
+              <div className="flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 space-y-4">
             {cartItems.length === 0 ? (
               <div className="text-center py-16 space-y-4">
                 <div className="w-16 h-16 mx-auto rounded-full bg-[#F5DCE5] flex items-center justify-center text-[#54243F]">
@@ -98,7 +109,11 @@ export default function CartDrawer() {
                 return (
                 <div
                   key={key}
-                  className="flex gap-4 p-3 bg-white rounded-2xl border border-[#F5DCE5] shadow-sm items-center"
+                  className={`flex gap-4 p-3 rounded-2xl shadow-sm items-center ${
+                    item.is_pack
+                      ? 'bg-gradient-to-r from-[#FFF9F7] to-white border-2 border-[#E9A5BE]'
+                      : 'bg-white border border-[#F5DCE5]'
+                  }`}
                 >
                   <img
                     src={resolveImageUrl(item.image_url)}
@@ -109,6 +124,19 @@ export default function CartDrawer() {
                     <h4 className="font-serif text-xs font-bold text-[#54243F] truncate">
                       {item.name}
                     </h4>
+                    {item.is_pack && (
+                      <div className="mt-1 space-y-0.5">
+                        <span className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-wider bg-gradient-to-r from-[#54243F] to-[#7a3159] text-[#FFF9F7] ring-1 ring-[#E9A5BE]/70 px-2.5 py-0.5 rounded-full shadow-sm">
+                          <Sparkles className="w-2.5 h-2.5 text-[#E9A5BE]" />
+                          <span>Pack • {item.pack_items?.length || item.pack_items_count || 'Multi'} produits</span>
+                        </span>
+                        {(item.pack_items?.length > 0 || item.pack_items_summary) && (
+                          <p className="text-[10px] text-[#6f6877] line-clamp-2">
+                            Inclut : {item.pack_items?.length > 0 ? item.pack_items.map((pi) => pi.name).join(' • ') : item.pack_items_summary}
+                          </p>
+                        )}
+                      </div>
+                    )}
                     {item.variant_label && (
                       <p className="text-[10px] font-semibold text-[#E9A5BE]">{item.variant_label}</p>
                     )}
@@ -148,8 +176,8 @@ export default function CartDrawer() {
                     </div>
                   </div>
 
-                  <div className="text-right">
-                    <span className="text-xs font-bold text-[#54243F]">
+                  <div className="text-right shrink-0">
+                    <span className="text-xs font-bold text-[#54243F] whitespace-nowrap">
                       {(item.price * item.quantity).toLocaleString()} {currency}
                     </span>
                   </div>
@@ -170,9 +198,7 @@ export default function CartDrawer() {
                       item.discount_price && parseFloat(item.discount_price) > 0
                         ? parseFloat(item.discount_price)
                         : parseFloat(item.price);
-                    const imgSrc =
-                      item.primary_image ||
-                      'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=200&q=80';
+                    const imgSrc = resolveImageUrl(item.primary_image);
                     return (
                       <div
                         key={item.id}
@@ -191,6 +217,11 @@ export default function CartDrawer() {
                           >
                             {item.name}
                           </Link>
+                          {item.suggestion_reason && (
+                            <p className="text-[10px] font-semibold text-[#E9A5BE] truncate">
+                              {item.suggestion_reason}
+                            </p>
+                          )}
                           <div className="flex items-center gap-2 text-[11px] text-[#6f6877]">
                             <span className="font-semibold text-[#54243F]">
                               {effectivePrice.toLocaleString()} {currency}
@@ -218,10 +249,10 @@ export default function CartDrawer() {
 
           {/* Footer Subtotal & Checkout */}
           {cartItems.length > 0 && (
-            <div className="p-6 border-t border-[#F5DCE5] bg-white space-y-4">
-              <div className="flex justify-between items-center text-sm">
+            <div className="p-4 sm:p-6 border-t border-[#F5DCE5] bg-white space-y-3 sm:space-y-4">
+              <div className="flex justify-between items-center text-sm gap-2">
                 <span className="text-[#6f6877]">{t('cart.subtotal')}</span>
-                <span className="font-bold text-lg text-[#54243F]">
+                <span className="font-bold text-base sm:text-lg text-[#54243F] whitespace-nowrap">
                   {cartSubtotal.toLocaleString()} {currency}
                 </span>
               </div>
@@ -233,24 +264,18 @@ export default function CartDrawer() {
                 <Link
                   href="/checkout"
                   onClick={() => setIsCartOpen(false)}
-                  className="w-full bg-[#54243F] text-white py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 hover:bg-[#431a32] shadow-md transition-all"
+                  className="btn-shimmer w-full bg-[#54243F] text-white py-3.5 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 hover:bg-[#431a32] shadow-md transition-all"
                 >
                   <span>{t('cart.checkoutNoAccount')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
-
-                <Link
-                  href="/cart"
-                  onClick={() => setIsCartOpen(false)}
-                  className="w-full block text-center py-2 text-xs font-semibold text-[#54243F] hover:text-[#E9A5BE] transition-colors"
-                >
-                  {t('cart.viewFullCart')}
-                </Link>
               </div>
             </div>
           )}
+            </motion.div>
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   );
 }

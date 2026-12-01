@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ShoppingBag, Search, Menu, X, ChevronDown, PackageCheck, Heart, Sparkles } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useWishlist } from '../context/WishlistContext';
@@ -46,9 +47,6 @@ export default function Navbar() {
     { label: t('nav.shop'), href: '/shop', hasDropdown: true },
     { label: t('nav.quiz'), href: '/quiz', icon: Sparkles },
     { label: t('nav.trackOrder'), href: '/track', icon: PackageCheck },
-    { label: t('nav.about'), href: '/about' },
-    { label: t('nav.faq'), href: '/faq' },
-    { label: t('nav.contact'), href: '/contact' },
   ];
 
   return (
@@ -67,10 +65,10 @@ export default function Navbar() {
           {/* Logo */}
           <Link href="/" className="flex items-center gap-2 group">
             <span className="font-serif text-2xl md:text-3xl font-bold tracking-widest text-[#54243F] group-hover:text-[#431a32] transition-colors">
-              BIYODO
+              LORA
             </span>
             <span className="hidden sm:inline-block text-[10px] tracking-widest text-[#E9A5BE] font-semibold uppercase mt-1">
-              Cosmetics
+              beauty
             </span>
           </Link>
 
@@ -87,17 +85,23 @@ export default function Navbar() {
                   >
                     <Link
                       href={link.href}
-                      className={`flex items-center gap-1 py-2 text-[#343039] hover:text-[#54243F] transition-colors ${
-                        pathname.startsWith('/shop') ? 'text-[#54243F] font-semibold' : ''
-                      }`}
+                      className={`flex items-center gap-1 py-2 text-[#343039] hover:text-[#54243F] transition-colors ${pathname.startsWith('/shop') ? 'text-[#54243F] font-semibold' : ''
+                        }`}
                     >
                       <span>{link.label}</span>
                       <ChevronDown className="w-3.5 h-3.5 transition-transform group-hover:rotate-180" />
                     </Link>
 
                     {/* Shop Dropdown Menu */}
-                    {isShopDropdownOpen && (
-                      <div className="absolute top-full left-0 w-72 max-h-[75vh] overflow-y-auto bg-[#FFF9F7] border border-[#F5DCE5] rounded-2xl shadow-xl py-3 z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <AnimatePresence>
+                      {isShopDropdownOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                          animate={{ opacity: 1, y: 0, scale: 1 }}
+                          exit={{ opacity: 0, y: 6, scale: 0.98 }}
+                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                          className="absolute top-full left-0 w-72 max-h-[75vh] overflow-y-auto bg-[#FFF9F7] border border-[#F5DCE5] rounded-2xl shadow-xl py-3 z-50"
+                        >
                         <Link
                           href="/shop"
                           className="block px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#54243F] hover:bg-[#F5DCE5]/60 transition-colors"
@@ -133,8 +137,9 @@ export default function Navbar() {
                               </div>
                             );
                           })}
-                      </div>
-                    )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 );
               }
@@ -143,9 +148,8 @@ export default function Navbar() {
                 <Link
                   key={link.label}
                   href={link.href}
-                  className={`py-2 text-[#343039] hover:text-[#54243F] transition-colors flex items-center gap-1.5 ${
-                    pathname === link.href ? 'text-[#54243F] font-semibold border-b-2 border-[#54243F]' : ''
-                  }`}
+                  className={`py-2 text-[#343039] hover:text-[#54243F] transition-colors flex items-center gap-1.5 ${pathname === link.href ? 'text-[#54243F] font-semibold border-b-2 border-[#54243F]' : ''
+                    }`}
                 >
                   {link.icon && <link.icon className="w-4 h-4 text-[#E9A5BE]" />}
                   <span>{link.label}</span>
@@ -174,109 +178,83 @@ export default function Navbar() {
             >
               <Heart className="w-5 h-5 group-hover:scale-105 transition-transform" />
               {wishlistCount > 0 && (
-                <span className="absolute top-1 right-1 bg-[#E9A5BE] text-[#54243F] text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center border-2 border-[#FFF9F7]">
+                <motion.span
+                  key={`wish-${wishlistCount}`}
+                  initial={{ scale: 0.4 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+                  className="absolute top-1 right-1 bg-[#E9A5BE] text-[#54243F] text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center border-2 border-[#FFF9F7]"
+                >
                   {wishlistCount}
-                </span>
+                </motion.span>
               )}
             </Link>
 
-            <button
+            <motion.button
+              whileTap={{ scale: 0.9 }}
               onClick={() => setIsCartOpen(true)}
               className="relative p-2.5 text-[#54243F] hover:bg-[#F5DCE5] rounded-full transition-colors group"
               aria-label={t('nav.cartAria')}
             >
               <ShoppingBag className="w-5 h-5 group-hover:scale-105 transition-transform" />
               {cartCount > 0 && (
-                <span className="absolute top-1 right-1 bg-[#54243F] text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center border-2 border-[#FFF9F7] animate-in zoom-in">
+                <motion.span
+                  key={`cart-${cartCount}`}
+                  initial={{ scale: 0.4 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 500, damping: 18 }}
+                  className="absolute top-1 right-1 bg-[#54243F] text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center border-2 border-[#FFF9F7]"
+                >
                   {cartCount}
-                </span>
+                </motion.span>
               )}
-            </button>
+            </motion.button>
           </div>
         </div>
 
         {/* Mobile menu dropdown */}
-        {isMobileMenuOpen && (
-          <div className="md:hidden bg-[#FFF9F7] border-b border-[#F5DCE5] px-4 pt-2 pb-6 space-y-3">
-            <div className="pb-2 border-b border-[#F5DCE5]/60">
+        <AnimatePresence>
+          {isMobileMenuOpen && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="md:hidden overflow-hidden bg-[#FFF9F7] border-b border-[#F5DCE5] px-4 pt-3 pb-6 space-y-2"
+            >
+            <div className="pb-3 border-b border-[#F5DCE5]/60">
               <LanguageSwitcher />
             </div>
-            <Link
-              href="/"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block py-2 text-base font-medium text-[#54243F]"
-            >
-              {t('nav.home')}
-            </Link>
-            <Link
-              href="/shop"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block py-2 text-base font-medium text-[#54243F]"
-            >
-              {t('nav.allProducts')}
-            </Link>
-            <div className="pl-4 space-y-2 border-l-2 border-[#F5DCE5]">
-              {categories
-                .filter((c) => !c.parent_id)
-                .map((cat) => {
-                  const subs = categories.filter((sub) => sub.parent_id === cat.id);
-                  return (
-                    <div key={cat.id} className="space-y-1">
-                      <Link
-                        href={`/shop?category=${cat.slug}`}
-                        onClick={() => setIsMobileMenuOpen(false)}
-                        className="block text-sm font-semibold text-[#54243F]"
-                      >
-                        {cat.name}
-                      </Link>
-                      {subs.length > 0 && (
-                        <div className="pl-3 space-y-1">
-                          {subs.map((sub) => (
-                            <Link
-                              key={sub.id}
-                              href={`/shop?category=${sub.slug}`}
-                              onClick={() => setIsMobileMenuOpen(false)}
-                              className="block text-xs text-[#6f6877]"
-                            >
-                              • {sub.name}
-                            </Link>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-            </div>
-            <Link
-              href="/track"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block py-2 text-base font-medium text-[#54243F]"
-            >
-              {t('nav.trackOrder')}
-            </Link>
-            <Link
-              href="/about"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block py-2 text-base font-medium text-[#54243F]"
-            >
-              {t('nav.about')}
-            </Link>
-            <Link
-              href="/faq"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block py-2 text-base font-medium text-[#54243F]"
-            >
-              {t('nav.faq')}
-            </Link>
-            <Link
-              href="/contact"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="block py-2 text-base font-medium text-[#54243F]"
-            >
-              {t('nav.contact')}
-            </Link>
-          </div>
-        )}
+            {[
+              { href: '/', label: t('nav.home'), active: pathname === '/', icon: null },
+              { href: '/shop', label: t('nav.shop'), active: pathname.startsWith('/shop'), icon: null },
+              { href: '/quiz', label: t('nav.quiz'), active: pathname.startsWith('/quiz'), icon: Sparkles },
+              { href: '/track', label: t('nav.trackOrder'), active: pathname.startsWith('/track'), icon: PackageCheck },
+            ].map((item, idx) => {
+              const Icon = item.icon;
+              return (
+                <motion.div
+                  key={item.href}
+                  initial={{ opacity: 0, x: -16 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: idx * 0.06, duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <Link
+                    href={item.href}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={`flex items-center gap-2 px-3 py-2.5 rounded-xl text-base font-medium text-[#54243F] hover:bg-[#F5DCE5]/40 active:scale-[0.98] transition-all ${
+                      item.active ? 'bg-[#F5DCE5]/50 font-bold' : ''
+                    }`}
+                  >
+                    {Icon && <Icon className="w-4 h-4 text-[#E9A5BE]" />}
+                    <span>{item.label}</span>
+                  </Link>
+                </motion.div>
+              );
+            })}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </header>
 
       {/* Search Overlay Modal */}

@@ -3,8 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
+import { AnimatePresence, motion } from 'framer-motion';
 import { ShoppingBag, ChevronRight, Star, Truck, ShieldCheck, RefreshCw, Heart, Plus, Minus, Check, ArrowLeft, MessageCircle } from 'lucide-react';
 import SuggestedProductsSection from '../../../components/SuggestedProductsSection';
+import AnimatedText from '../../../components/AnimatedText';
 import { useCart } from '../../../context/CartContext';
 import { useWishlist } from '../../../context/WishlistContext';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -160,8 +162,31 @@ export default function ProductDetailPage() {
     })
   );
 
+  const productJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.meta_title || product.name,
+    description: product.meta_description || product.short_description || product.description || product.name,
+    sku: product.sku || undefined,
+    image: selectedImage ? [resolveImageUrl(selectedImage)] : undefined,
+    brand: {
+      '@type': 'Brand',
+      name: 'LORA beauty',
+    },
+    offers: {
+      '@type': 'Offer',
+      priceCurrency: 'DZD',
+      price: String(effectivePrice || 0),
+      availability: maxStock > 0 ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+    },
+  };
+
   return (
     <div className="py-10 bg-[#FFF9F7]">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+      />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Breadcrumb */}
         <div className="flex items-center gap-2 text-xs text-[#6f6877] mb-8">
@@ -221,11 +246,19 @@ export default function ProductDetailPage() {
           {/* Product Purchase Box */}
           <div className="lg:col-span-6 flex flex-col justify-between space-y-6">
             <div className="space-y-4">
-              {/* Category & SKU */}
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold uppercase tracking-wider text-[#E9A5BE]">
-                  {product.category_name}
-                </span>
+              {/* Category, Country & SKU */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold uppercase tracking-wider text-[#E9A5BE]">
+                    {product.category_name}
+                  </span>
+                  {product.country_name && (
+                    <span className="inline-flex items-center gap-1 bg-[#FFF9F7] border border-[#F5DCE5] text-[#54243F] px-2 py-0.5 rounded-full text-[11px] font-semibold">
+                      {product.country_flag && <span>{product.country_flag}</span>}
+                      <span>{product.country_name}</span>
+                    </span>
+                  )}
+                </div>
                 {product.sku && (
                   <span className="text-[#6f6877]">{t('product.ref')} {product.sku}</span>
                 )}
@@ -233,7 +266,7 @@ export default function ProductDetailPage() {
 
               {/* Title */}
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-serif font-bold text-[#54243F] leading-tight">
-                {product.name}
+                <AnimatedText text={product.name} />
               </h1>
 
               {/* Rating */}
@@ -261,7 +294,12 @@ export default function ProductDetailPage() {
               </div>
 
               {/* Price */}
-              <div className="flex items-baseline gap-3 py-2 border-y border-[#F5DCE5]">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={{ duration: 0.4, delay: 0.12 }}
+                className="flex items-baseline gap-3 py-2 border-y border-[#F5DCE5]"
+              >
                 <span className="text-3xl font-bold text-[#54243F]">
                   {effectivePrice.toLocaleString()} {currency}
                 </span>
@@ -273,13 +311,55 @@ export default function ProductDetailPage() {
                 <span className="text-xs text-[#E9A5BE] font-semibold bg-[#F5DCE5] px-2.5 py-1 rounded-full ml-auto">
                   {t('product.ttc')}
                 </span>
-              </div>
+              </motion.div>
 
               {/* Short description */}
               {product.short_description && (
-                <p className="text-xs sm:text-sm text-[#343039] leading-relaxed">
+                <motion.p
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.45, delay: 0.18 }}
+                  className="text-xs sm:text-sm text-[#343039] leading-relaxed"
+                >
                   {product.short_description}
-                </p>
+                </motion.p>
+              )}
+
+              {/* Pack Multi-Products Info (shown when this product is a pack) */}
+              {(product.is_pack === 1 || product.is_pack === true) && Array.isArray(product.pack_items) && product.pack_items.length > 0 && (
+                <div className="p-4 rounded-2xl bg-[#FFF9F7] border border-[#E9A5BE] space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#54243F]">
+                      Pack de {product.pack_items.length} produits inclus
+                    </span>
+                    <span className="text-[10px] font-bold bg-[#54243F] text-[#E9A5BE] px-2.5 py-0.5 rounded-full">
+                      Pack Multi-Produits
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {product.pack_items.map((pi) => (
+                      <Link
+                        key={pi.product_id}
+                        href={`/product/${pi.slug || pi.product_id}`}
+                        className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-white border border-[#F5DCE5] hover:border-[#54243F] transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <img
+                            src={resolveImageUrl(pi.primary_image)}
+                            alt={pi.name}
+                            className="w-9 h-9 rounded-lg object-cover border border-[#F5DCE5] shrink-0"
+                          />
+                          <span className="text-xs font-serif font-bold text-[#54243F] truncate">
+                            {pi.name}
+                          </span>
+                        </div>
+                        <span className="text-[10px] font-semibold text-[#6f6877] shrink-0">
+                          Voir →
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
               )}
 
               {/* Variants Selector */}
@@ -392,6 +472,43 @@ export default function ProductDetailPage() {
                       <span>{t('product.addedSuccess')}</span>
                     </div>
                   )}
+
+                  {/* Suggest Pack if this product belongs to one or more packs */}
+                  {Array.isArray(product.containing_packs) && product.containing_packs.length > 0 && (
+                    <div className="p-4 rounded-2xl bg-[#F5DCE5]/45 border border-[#E9A5BE] space-y-2">
+                      <p className="text-xs font-bold text-[#54243F] uppercase tracking-wider">
+                        Ce produit est inclus dans un Pack :
+                      </p>
+                      <div className="space-y-2">
+                        {product.containing_packs.map((pack) => (
+                          <Link
+                            key={pack.id}
+                            href={`/product/${pack.slug || pack.id}`}
+                            className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-white border border-[#E9A5BE] hover:border-[#54243F] transition-colors"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <img
+                                src={resolveImageUrl(pack.primary_image)}
+                                alt={pack.name}
+                                className="w-10 h-10 rounded-lg object-cover border border-[#F5DCE5] shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-xs font-serif font-bold text-[#54243F] truncate">
+                                  {pack.name}
+                                </p>
+                                <p className="text-[10px] text-[#6f6877]">
+                                  Pack de {pack.pack_items_count || 2} produits
+                                </p>
+                              </div>
+                            </div>
+                            <span className="text-xs font-bold text-[#54243F] shrink-0">
+                              {parseFloat(pack.discount_price || pack.price).toLocaleString()} {currency} →
+                            </span>
+                          </Link>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -418,7 +535,7 @@ export default function ProductDetailPage() {
               { id: 'ingredients', label: t('product.tabs.ingredients') },
               { id: 'usage', label: t('product.tabs.usage') },
               { id: 'delivery', label: t('product.tabs.delivery') },
-              { id: 'reviews', label: `Avis Vérifiés (${displayReviewsCount})` },
+             
             ].map((tab) => (
               <button
                 key={tab.id}
@@ -434,7 +551,15 @@ export default function ProductDetailPage() {
             ))}
           </div>
 
-          <div className="text-xs sm:text-sm text-[#343039] leading-relaxed max-w-3xl">
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={activeTab}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              className="text-xs sm:text-sm text-[#343039] leading-relaxed max-w-3xl"
+            >
             {activeTab === 'description' && (
               <div className="space-y-4">
                 <p>{product.description || t('product.descriptionDefault')}</p>
@@ -451,16 +576,65 @@ export default function ProductDetailPage() {
 
             {activeTab === 'ingredients' && (
               <div className="space-y-4">
-                <p>{t('product.ingredientsBody')}</p>
-                <p className="text-xs text-[#6f6877] italic">{t('product.ingredientsMain')}</p>
+                {product.key_ingredients ? (
+                  <div className="space-y-3">
+                    <h4 className="font-serif font-bold text-[#54243F] text-sm">Ingrédients Clés</h4>
+                    <div className="flex flex-wrap gap-2">
+                      {product.key_ingredients
+                        .split(/\r?\n|,/)
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                        .map((ing, idx) => (
+                          <span
+                            key={idx}
+                            className="px-3 py-1.5 rounded-full bg-[#FFF9F7] border border-[#F5DCE5] text-[#54243F] text-xs font-semibold"
+                          >
+                            ✨ {ing}
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <p>{t('product.ingredientsBody')}</p>
+                    <p className="text-xs text-[#6f6877] italic">{t('product.ingredientsMain')}</p>
+                  </>
+                )}
               </div>
             )}
 
             {activeTab === 'usage' && (
-              <div className="space-y-3">
-                {(Array.isArray(t('product.usageSteps')) ? t('product.usageSteps') : []).map((step, i) => (
-                  <p key={i}>{step}</p>
-                ))}
+              <div className="space-y-4">
+                {product.usage_routine ? (
+                  <div className="space-y-3">
+                    <h4 className="font-serif font-bold text-[#54243F] text-sm">
+                      Comment l&apos;utiliser (Routine Matin / Soir)
+                    </h4>
+                    <div className="space-y-2.5">
+                      {product.usage_routine
+                        .split(/\r?\n/)
+                        .map((s) => s.trim())
+                        .filter(Boolean)
+                        .map((step, i) => (
+                          <div
+                            key={i}
+                            className="flex items-start gap-3 p-3.5 rounded-2xl bg-[#FFF9F7] border border-[#F5DCE5]"
+                          >
+                            <span className="w-6 h-6 rounded-full bg-[#54243F] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                              {i + 1}
+                            </span>
+                            <p className="text-xs sm:text-sm text-[#343039] leading-relaxed">{step}</p>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {(Array.isArray(t('product.usageSteps')) ? t('product.usageSteps') : []).map((step, i) => (
+                      <p key={i}>{step}</p>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 
@@ -597,7 +771,8 @@ export default function ProductDetailPage() {
                 </div>
               </div>
             )}
-          </div>
+            </motion.div>
+          </AnimatePresence>
         </div>
 
         {/* Related / Co-purchased Products Section */}

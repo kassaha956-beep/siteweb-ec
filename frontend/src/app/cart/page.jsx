@@ -27,6 +27,12 @@ export default function CartPage() {
 
   const [wilayas, setWilayas] = useState([]);
   const [selectedWilayaId, setSelectedWilayaId] = useState('');
+  const [communes, setCommunes] = useState([]);
+  const [selectedCommune, setSelectedCommune] = useState('');
+  const [loadingCommunes, setLoadingCommunes] = useState(false);
+  const [fullName, setFullName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [orderNotes, setOrderNotes] = useState('');
   const [deliveryType, setDeliveryType] = useState('home');
   const [estimatedDeliveryFee, setEstimatedDeliveryFee] = useState(null);
   const [couponCodeInput, setCouponCodeInput] = useState('');
@@ -51,20 +57,69 @@ export default function CartPage() {
 
   // Load wilayas for shipping estimate
   useEffect(() => {
+    let savedPref = null;
+    try {
+      const raw = localStorage.getItem('biyodo_delivery_pref');
+      if (raw) savedPref = JSON.parse(raw);
+    } catch {}
+
+    if (savedPref) {
+      if (savedPref.fullName) setFullName(savedPref.fullName);
+      if (savedPref.phone) setPhone(savedPref.phone);
+      if (savedPref.orderNotes) setOrderNotes(savedPref.orderNotes);
+    }
+
     wilayaService.getWilayas()
       .then((res) => {
         if (res.data && res.data.data) {
           setWilayas(res.data.data);
-          // default to Alger if available
-          const alger = res.data.data.find((w) => w.code === '16');
+          const preferred = savedPref?.wilayaId
+            ? res.data.data.find((w) => String(w.id) === String(savedPref.wilayaId))
+            : null;
+          const alger = preferred || res.data.data.find((w) => w.code === '16');
           if (alger) {
+            const mode = savedPref?.deliveryType === 'stop_desk' ? 'stop_desk' : 'home';
+            setDeliveryType(mode);
             setSelectedWilayaId(alger.id);
-            setEstimatedDeliveryFee(parseFloat(alger.delivery_fee));
+            if (savedPref?.commune) setSelectedCommune(savedPref.commune);
+            setEstimatedDeliveryFee(getFeeForWilaya(alger, mode));
           }
         }
       })
       .catch((err) => console.error(err));
   }, []);
+
+  // Load baladiyas whenever selectedWilayaId changes
+  useEffect(() => {
+    if (!selectedWilayaId) {
+      setCommunes([]);
+      return;
+    }
+    setLoadingCommunes(true);
+    wilayaService
+      .getCommunes(selectedWilayaId)
+      .then((res) => {
+        setCommunes(res.data?.data || []);
+      })
+      .catch(() => setCommunes([]))
+      .finally(() => setLoadingCommunes(false));
+  }, [selectedWilayaId]);
+
+  const saveDeliveryPref = (overrides = {}) => {
+    try {
+      localStorage.setItem(
+        'biyodo_delivery_pref',
+        JSON.stringify({
+          wilayaId: overrides.wilayaId !== undefined ? overrides.wilayaId : selectedWilayaId,
+          commune: overrides.commune !== undefined ? overrides.commune : selectedCommune,
+          deliveryType: overrides.deliveryType !== undefined ? overrides.deliveryType : deliveryType,
+          fullName: overrides.fullName !== undefined ? overrides.fullName : fullName,
+          phone: overrides.phone !== undefined ? overrides.phone : phone,
+          orderNotes: overrides.orderNotes !== undefined ? overrides.orderNotes : orderNotes,
+        })
+      );
+    } catch {}
+  };
 
   const getFeeForWilaya = (w, mode) => {
     if (!w) return null;
@@ -76,14 +131,22 @@ export default function CartPage() {
   const handleWilayaChange = (e) => {
     const wId = parseInt(e.target.value, 10);
     setSelectedWilayaId(wId);
+    setSelectedCommune('');
     const found = wilayas.find((w) => w.id === wId);
     setEstimatedDeliveryFee(getFeeForWilaya(found, deliveryType));
+    saveDeliveryPref({ wilayaId: wId, commune: '' });
+  };
+
+  const handleCommuneChange = (val) => {
+    setSelectedCommune(val);
+    saveDeliveryPref({ commune: val });
   };
 
   const handleDeliveryTypeChange = (mode) => {
     setDeliveryType(mode);
     const found = wilayas.find((w) => w.id === Number(selectedWilayaId));
     setEstimatedDeliveryFee(getFeeForWilaya(found, mode));
+    saveDeliveryPref({ deliveryType: mode });
   };
 
   const handleApplyCoupon = async (e) => {
@@ -178,7 +241,12 @@ export default function CartPage() {
                 {cartItems.map((item) => {
                   const key = item.cartKey || `${item.id}`;
                   return (
-                  <div key={key} className="p-6 flex flex-col sm:flex-row gap-5 items-start sm:items-center justify-between">
+                  <div
+                    key={key}
+                    className={`p-6 flex flex-col sm:flex-row gap-5 items-start sm:items-center justify-between ${
+                      item.is_pack ? 'bg-[#FFF9F7]/70 border-l-4 border-l-[#54243F]' : ''
+                    }`}
+                  >
                     <div className="flex gap-4 items-center">
                       <img
                         src={resolveImageUrl(item.image_url)}
@@ -193,12 +261,22 @@ export default function CartPage() {
                         )}
                         <h3 className="font-serif text-sm font-bold text-[#54243F]">
                           {item.name}
+                          {item.is_pack && (
+                            <span className="ml-2 inline-flex items-center gap-1 text-[10px] font-sans font-bold uppercase tracking-wider bg-gradient-to-r from-[#54243F] to-[#7a3159] text-[#FFF9F7] ring-1 ring-[#E9A5BE]/70 px-2.5 py-0.5 rounded-full shadow-sm">
+                              ✨ Pack • {item.pack_items?.length || item.pack_items_count || 'Multi'} produits
+                            </span>
+                          )}
                           {item.variant_label && (
                             <span className="ml-2 text-[11px] font-sans font-semibold bg-[#F5DCE5] text-[#54243F] px-2 py-0.5 rounded-full">
                               {item.variant_label}
                             </span>
                           )}
                         </h3>
+                        {item.is_pack && (item.pack_items?.length > 0 || item.pack_items_summary) && (
+                          <p className="text-[11px] text-[#6f6877] mt-0.5">
+                            Inclut : {item.pack_items?.length > 0 ? item.pack_items.map((pi) => pi.name).join(' • ') : item.pack_items_summary}
+                          </p>
+                        )}
                         <p className="text-xs font-semibold text-[#54243F] mt-1">
                           {item.price.toLocaleString()} {currency}
                         </p>
@@ -276,27 +354,8 @@ export default function CartPage() {
                   </span>
                 </div>
 
-                {appliedCoupon && (
-                  <div className="flex justify-between text-emerald-700 bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
-                    <div className="flex items-center gap-1">
-                      <Tag className="w-3.5 h-3.5" />
-                      <span>{t('cart.codeLabel', { code: appliedCoupon.code })}</span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold">-{couponDiscount.toLocaleString()} {currency}</span>
-                      <button
-                        onClick={removeCoupon}
-                        className="text-gray-400 hover:text-red-600"
-                        title={t('cart.removeCode')}
-                      >
-                        ×
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Delivery estimator */}
-                <div className="pt-2 border-t border-[#F5DCE5] space-y-2">
+                {/* Customer & Delivery estimator */}
+                <div className="pt-2 border-t border-[#F5DCE5] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <span className="text-[#6f6877] flex items-center gap-1">
                       <Truck className="w-3.5 h-3.5 text-[#54243F]" />
@@ -307,6 +366,32 @@ export default function CartPage() {
                         ? `${estimatedDeliveryFee.toLocaleString()} ${currency}`
                         : t('cart.selectWilayaShort')}
                     </span>
+                  </div>
+
+                  <div>
+                    <input
+                      type="text"
+                      placeholder="Nom et Prénom *"
+                      value={fullName}
+                      onChange={(e) => {
+                        setFullName(e.target.value);
+                        saveDeliveryPref({ fullName: e.target.value });
+                      }}
+                      className="w-full text-xs p-2.5 rounded-xl border border-[#E9A5BE] bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F]"
+                    />
+                  </div>
+
+                  <div>
+                    <input
+                      type="tel"
+                      placeholder="Numéro de téléphone (ex: 05XX XX XX XX) *"
+                      value={phone}
+                      onChange={(e) => {
+                        setPhone(e.target.value);
+                        saveDeliveryPref({ phone: e.target.value });
+                      }}
+                      className="w-full text-xs p-2.5 rounded-xl border border-[#E9A5BE] bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F]"
+                    />
                   </div>
 
                   <div>
@@ -322,6 +407,36 @@ export default function CartPage() {
                         </option>
                       ))}
                     </select>
+                  </div>
+
+                  <div>
+                    {loadingCommunes ? (
+                      <div className="h-9 bg-gray-100 rounded-xl animate-pulse" />
+                    ) : communes.length > 0 ? (
+                      <select
+                        value={selectedCommune}
+                        onChange={(e) => handleCommuneChange(e.target.value)}
+                        className="w-full text-xs p-2.5 rounded-xl border border-[#E9A5BE] bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F]"
+                      >
+                        <option value="">-- Choisir la baladiya --</option>
+                        {communes.map((c) => {
+                          const label = lang === 'ar' && c.commune_name ? c.commune_name : c.commune_name_ascii;
+                          return (
+                            <option key={c.id} value={label}>
+                              {label}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        placeholder="Baladiya / Commune"
+                        value={selectedCommune}
+                        onChange={(e) => handleCommuneChange(e.target.value)}
+                        className="w-full text-xs p-2.5 rounded-xl border border-[#E9A5BE] bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F]"
+                      />
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-2 pt-1">
@@ -348,6 +463,20 @@ export default function CartPage() {
                       Stop-Desk (Bureau)
                     </button>
                   </div>
+
+                  <div>
+                    <textarea
+                      rows={2}
+                      maxLength={500}
+                      placeholder="Commentaire de commande (optionnel)..."
+                      value={orderNotes}
+                      onChange={(e) => {
+                        setOrderNotes(e.target.value);
+                        saveDeliveryPref({ orderNotes: e.target.value });
+                      }}
+                      className="w-full text-xs p-2.5 rounded-xl border border-[#E9A5BE] bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F]"
+                    />
+                  </div>
                 </div>
 
                 {/* Total */}
@@ -372,46 +501,6 @@ export default function CartPage() {
                 <ShieldCheck className="w-4 h-4 text-[#54243F]" />
                 <span>{t('cart.codNote')}</span>
               </div>
-            </div>
-
-            {/* Coupon Promo Box */}
-            <div className="bg-white rounded-[2rem] border border-[#F5DCE5] card-shadow p-6">
-              <h3 className="font-serif font-bold text-xs uppercase tracking-wider text-[#54243F] mb-3 flex items-center gap-1.5">
-                <Tag className="w-3.5 h-3.5 text-[#E9A5BE]" />
-                <span>{t('cart.promoTitle')}</span>
-              </h3>
-
-              <form onSubmit={handleApplyCoupon} className="space-y-2">
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder={t('cart.promoPlaceholder')}
-                    value={couponCodeInput}
-                    onChange={(e) => setCouponCodeInput(e.target.value)}
-                    className="flex-1 uppercase px-3 py-2 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
-                  />
-                  <button
-                    type="submit"
-                    disabled={couponLoading || !couponCodeInput.trim()}
-                    className="bg-[#54243F] text-white px-4 py-2 rounded-xl text-xs font-bold hover:bg-[#431a32] disabled:opacity-50 transition-colors"
-                  >
-                    {couponLoading ? '...' : t('cart.apply')}
-                  </button>
-                </div>
-
-                {couponError && (
-                  <p className="text-[11px] text-red-600 flex items-center gap-1">
-                    <AlertCircle className="w-3 h-3" />
-                    <span>{couponError}</span>
-                  </p>
-                )}
-
-                {couponSuccess && (
-                  <p className="text-[11px] text-emerald-600 font-medium">
-                    {couponSuccess}
-                  </p>
-                )}
-              </form>
             </div>
           </div>
         </div>

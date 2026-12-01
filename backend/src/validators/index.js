@@ -1,7 +1,7 @@
 const { z } = require('zod');
 
 const adminLoginSchema = z.object({
-  email: z.string().email('Adresse email invalide'),
+  email: z.string().trim().min(2, 'Email ou nom d’utilisateur requis').max(150),
   password: z.string().min(6, 'Le mot de passe doit contenir au moins 6 caractères'),
 });
 
@@ -17,9 +17,12 @@ const variantSchema = z.object({
 
 const productSchema = z.object({
   category_id: z.coerce.number().int().positive('La catégorie est obligatoire'),
+  country_id: z.coerce.number().int().positive().nullable().optional(),
   name: z.string().min(2, 'Le nom du produit est trop court').max(200),
   description: z.string().optional().default(''),
   short_description: z.string().max(500).optional().default(''),
+  usage_routine: z.string().optional().nullable().default(''),
+  key_ingredients: z.string().optional().nullable().default(''),
   price: z.coerce.number().positive('Le prix de vente doit être supérieur à 0'),
   discount_price: z.coerce.number().positive('Le prix remisé doit être positif').nullable().optional(),
   cost_price: z.coerce.number().min(0, 'Le coût d\'achat doit être >= 0').default(0),
@@ -27,6 +30,15 @@ const productSchema = z.object({
   sku: z.string().optional().nullable(),
   is_active: z.coerce.boolean().default(true),
   is_featured: z.coerce.boolean().default(false),
+  is_pack: z.coerce.boolean().default(false),
+  pack_items: z
+    .array(
+      z.object({
+        product_id: z.coerce.number().int().positive(),
+        quantity: z.coerce.number().int().positive().max(50).default(1),
+      })
+    )
+    .optional(),
   images: z
     .array(z.string().trim().refine((v) => v.startsWith('/') || /^https?:\/\//i.test(v), 'URL image invalide'))
     .optional(),
@@ -42,21 +54,23 @@ const categorySchema = z.object({
 });
 
 const orderCreateSchema = z.object({
-  full_name: z.string().min(2, 'Le nom complet est obligatoire').max(150),
-  phone: z.string().min(8, 'Numéro de téléphone invalide').max(30),
+  full_name: z.string().trim().min(2, 'Le nom complet est obligatoire').max(150),
+  phone: z.string().trim().min(8, 'Numéro de téléphone invalide').max(30),
   wilaya_id: z.coerce.number().int().positive('La wilaya de livraison est obligatoire'),
   delivery_type: z.enum(['home', 'stop_desk']).optional().default('home'),
-  commune: z.string().min(2, 'La commune est obligatoire').max(120),
-  address: z.string().min(5, 'L\'adresse exacte est obligatoire'),
-  order_notes: z.string().max(500).optional().nullable(),
-  coupon_code: z.string().optional().nullable(),
+  commune: z.string().trim().min(2, 'La commune est obligatoire').max(120),
+  address: z.string().trim().min(5, 'L\'adresse exacte est obligatoire').max(300),
+  order_notes: z.string().trim().max(500).optional().nullable(),
+  coupon_code: z.string().trim().max(40).optional().nullable(),
+  website: z.string().optional(),
+  form_started_at: z.coerce.number().optional(),
   items: z.array(
     z.object({
       product_id: z.coerce.number().int().positive(),
       variant_id: z.coerce.number().int().positive().nullable().optional(),
-      quantity: z.coerce.number().int().positive('La quantité doit être supérieure à 0'),
+      quantity: z.coerce.number().int().positive('La quantité doit être supérieure à 0').max(50, 'Quantité maximale par article dépassée (50)'),
     })
-  ).min(1, 'Votre panier est vide'),
+  ).min(1, 'Votre panier est vide').max(20, 'Trop d\'articles différents dans une seule commande'),
 });
 
 const couponSchema = z.object({

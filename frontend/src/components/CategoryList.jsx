@@ -2,8 +2,10 @@
 
 import React, { useRef } from 'react';
 import Link from 'next/link';
+import { motion } from 'framer-motion';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
+import { resolveImageUrl } from '../services/api';
 
 export default function CategoryList({ categories = [] }) {
   const { t } = useLanguage();
@@ -52,28 +54,36 @@ export default function CategoryList({ categories = [] }) {
             className="flex items-start justify-start xl:justify-between gap-5 sm:gap-6 overflow-x-auto pb-2 scroll-smooth [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none]"
           >
             {mainCategories.map((cat, idx) => (
-              <Link
+              <motion.div
                 key={cat.id}
-                href={`/shop?category=${cat.slug}`}
-                style={{ animationDelay: `${idx * 45}ms` }}
-                className="group flex flex-col items-center text-center shrink-0 w-24 sm:w-28 hover:-translate-y-1.5 transition-all duration-300 animate-fade-up"
+                initial={{ opacity: 0, y: 24, scale: 0.85 }}
+                whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                viewport={{ once: true, amount: 'some' }}
+                transition={{ type: 'spring', stiffness: 260, damping: 18, delay: idx * 0.05 }}
+                whileHover={{ y: -8, scale: 1.06 }}
+                className="shrink-0 w-24 sm:w-28"
               >
-                <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border-2 border-[#F5DCE5] group-hover:border-[#54243F] shadow-sm group-hover:shadow-md bg-[#F5DCE5] relative transition-all duration-300">
-                  <img
-                    src={cat.image_url || '/images/categories/visage.png'}
-                    alt={cat.name}
-                    className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-                  />
-                </div>
-                <h3 className="mt-2.5 font-serif text-xs sm:text-sm font-bold text-[#54243F] group-hover:text-[#E9A5BE] transition-colors line-clamp-1">
-                  {cat.name}
-                </h3>
-                <p className="text-[11px] text-[#6f6877] mt-0.5">
-                  {cat.products_count !== undefined
-                    ? t('categories.soinsCount', { count: cat.products_count })
-                    : t('categories.discover')}
-                </p>
-              </Link>
+                <Link
+                  href={`/shop?category=${cat.slug}`}
+                  className="group flex flex-col items-center text-center"
+                >
+                  <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full overflow-hidden border-2 border-[#F5DCE5] group-hover:border-[#54243F] shadow-sm group-hover:shadow-lg bg-[#F5DCE5] relative transition-all duration-300">
+                    <img
+                      src={resolveImageUrl(cat.image_url, '/images/categories/visage.png')}
+                      alt={cat.name}
+                      className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
+                    />
+                  </div>
+                  <h3 className="mt-2.5 font-serif text-xs sm:text-sm font-bold text-[#54243F] group-hover:text-[#FF2E63] transition-colors line-clamp-1">
+                    {cat.name}
+                  </h3>
+                  <p className="text-[11px] text-[#6f6877] mt-0.5">
+                    {cat.products_count !== undefined
+                      ? t('categories.soinsCount', { count: cat.products_count })
+                      : t('categories.discover')}
+                  </p>
+                </Link>
+              </motion.div>
             ))}
           </div>
 

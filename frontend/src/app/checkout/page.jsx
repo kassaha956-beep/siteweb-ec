@@ -17,6 +17,8 @@ export default function CheckoutPage() {
 
   const [wilayas, setWilayas] = useState([]);
   const [loadingWilayas, setLoadingWilayas] = useState(true);
+  const [communes, setCommunes] = useState([]);
+  const [loadingCommunes, setLoadingCommunes] = useState(false);
 
   // Form Fields
   const [formData, setFormData] = useState({
@@ -32,17 +34,35 @@ export default function CheckoutPage() {
   const [selectedWilaya, setSelectedWilaya] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [honeypot, setHoneypot] = useState('');
+  const formStartedAtRef = useRef(Date.now());
 
-  // Load active wilayas
+  // Load active wilayas (restore cart delivery preference if available)
   useEffect(() => {
+    let savedPref = null;
+    try {
+      const raw = localStorage.getItem('biyodo_delivery_pref');
+      if (raw) savedPref = JSON.parse(raw);
+    } catch {}
+
     wilayaService.getWilayas()
       .then((res) => {
         if (res.data && res.data.data) {
           setWilayas(res.data.data);
-          // Auto-select Alger by default
-          const defaultW = res.data.data.find((w) => w.code === '16') || res.data.data[0];
+          const preferred = savedPref?.wilayaId
+            ? res.data.data.find((w) => String(w.id) === String(savedPref.wilayaId))
+            : null;
+          const defaultW = preferred || res.data.data.find((w) => w.code === '16') || res.data.data[0];
           if (defaultW) {
-            setFormData((prev) => ({ ...prev, wilayaId: defaultW.id.toString() }));
+            setFormData((prev) => ({
+              ...prev,
+              fullName: savedPref?.fullName || prev.fullName,
+              phone: savedPref?.phone || prev.phone,
+              wilayaId: defaultW.id.toString(),
+              commune: savedPref?.commune || prev.commune,
+              deliveryType: savedPref?.deliveryType === 'stop_desk' ? 'stop_desk' : prev.deliveryType,
+              orderNotes: savedPref?.orderNotes || prev.orderNotes,
+            }));
             setSelectedWilaya(defaultW);
           }
         }
@@ -58,9 +78,26 @@ export default function CheckoutPage() {
     }
   }, [isLoaded, cartItems, router]);
 
+  // Load baladiyas (communes) whenever wilaya changes
+  useEffect(() => {
+    if (!formData.wilayaId) {
+      setCommunes([]);
+      return;
+    }
+    setLoadingCommunes(true);
+    wilayaService
+      .getCommunes(formData.wilayaId)
+      .then((res) => {
+        const list = res.data?.data || [];
+        setCommunes(list);
+      })
+      .catch(() => setCommunes([]))
+      .finally(() => setLoadingCommunes(false));
+  }, [formData.wilayaId]);
+
   const handleWilayaChange = (e) => {
     const wId = parseInt(e.target.value, 10);
-    setFormData((prev) => ({ ...prev, wilayaId: e.target.value }));
+    setFormData((prev) => ({ ...prev, wilayaId: e.target.value, commune: '' }));
     const found = wilayas.find((w) => w.id === wId);
     setSelectedWilaya(found || null);
   };
@@ -112,6 +149,8 @@ export default function CheckoutPage() {
         address: formData.address.trim(),
         order_notes: formData.orderNotes.trim() || null,
         coupon_code: appliedCoupon ? appliedCoupon.code : null,
+        website: honeypot,
+        form_started_at: formStartedAtRef.current,
         items: cartItems.map((item) => ({
           product_id: item.id,
           variant_id: item.variant_id || null,
@@ -179,9 +218,22 @@ export default function CheckoutPage() {
         )}
 
         <form onSubmit={handleSubmitOrder}>
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
-            {/* Left: Customer & Address Form */}
-            <div className="lg:col-span-7 space-y-6">
+          {/* Invisible anti-bot honeypot */}
+          <div className="hidden" aria-hidden="true">
+            <label htmlFor="website_hp">Site web</label>
+            <input
+              id="website_hp"
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+            />
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
+            {/* Customer & Address Form (2nd on mobile so customer sees order first, left on desktop) */}
+            <div className="lg:col-span-7 space-y-6 order-2 lg:order-1">
               {/* Coordonnées Client */}
               <div className="bg-white rounded-[2rem] border border-[#F5DCE5] card-shadow p-6 sm:p-8 space-y-5">
                 <div className="flex items-center gap-2 pb-3 border-b border-[#F5DCE5]">
@@ -307,19 +359,40 @@ export default function CheckoutPage() {
                     </div>
                   </div>
 
-                  {/* Commune */}
+                  {/* Baladiya / Commune */}
                   <div>
                     <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
-                      {t('checkout.commune')} <span className="text-red-500">*</span>
+                      Baladiya / {t('checkout.commune')} <span className="text-red-500">*</span>
                     </label>
-                    <input
-                      type="text"
-                      required
-                      placeholder={t('checkout.communePlaceholder')}
-                      value={formData.commune}
-                      onChange={(e) => setFormData({ ...formData, commune: e.target.value })}
-                      className="w-full px-4 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
-                    />
+                    {loadingCommunes ? (
+                      <div className="h-10 bg-gray-100 rounded-xl animate-pulse" />
+                    ) : communes.length > 0 ? (
+                      <select
+                        required
+                        value={formData.commune}
+                        onChange={(e) => setFormData({ ...formData, commune: e.target.value })}
+                        className="w-full px-3.5 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] text-[#54243F] focus:outline-none focus:border-[#54243F]"
+                      >
+                        <option value="">-- Choisir la baladiya --</option>
+                        {communes.map((c) => {
+                          const label = lang === 'ar' && c.commune_name ? c.commune_name : c.commune_name_ascii;
+                          return (
+                            <option key={c.id} value={label}>
+                              {label}
+                            </option>
+                          );
+                        })}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        required
+                        placeholder={t('checkout.communePlaceholder')}
+                        value={formData.commune}
+                        onChange={(e) => setFormData({ ...formData, commune: e.target.value })}
+                        className="w-full px-4 py-3 text-xs border border-[#E9A5BE] rounded-xl bg-[#FFF9F7] focus:outline-none focus:border-[#54243F]"
+                      />
+                    )}
                   </div>
 
                   {/* Detailed Address */}
@@ -337,13 +410,14 @@ export default function CheckoutPage() {
                     />
                   </div>
 
-                  {/* Notes */}
+                  {/* Commentaire de commande */}
                   <div className="sm:col-span-2">
                     <label className="block text-xs font-semibold text-[#54243F] mb-1.5">
-                      {t('checkout.notes')}
+                      Commentaire de commande (optionnel)
                     </label>
-                    <input
-                      type="text"
+                    <textarea
+                      rows={2}
+                      maxLength={500}
                       placeholder={t('checkout.notesPlaceholder')}
                       value={formData.orderNotes}
                       onChange={(e) => setFormData({ ...formData, orderNotes: e.target.value })}
@@ -381,11 +455,30 @@ export default function CheckoutPage() {
                   </div>
                 </div>
               </div>
+
+              {/* Mobile Submit Button (shown right after filling form so no scrolling back up needed) */}
+              <div className="lg:hidden space-y-2.5 pt-2">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full bg-[#54243F] hover:bg-[#431a32] text-white py-4 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg transition-all disabled:opacity-50"
+                >
+                  <Lock className="w-4 h-4" />
+                  <span>
+                    {submitting
+                      ? t('checkout.submitting')
+                      : `${t('checkout.confirmOrder')} • ${finalTotal.toLocaleString()} ${currency}`}
+                  </span>
+                </button>
+                <p className="text-[11px] text-[#6f6877] text-center leading-relaxed">
+                  {t('checkout.termsNote')}
+                </p>
+              </div>
             </div>
 
-            {/* Right: Order Summary Sticky Card */}
-            <div className="lg:col-span-5">
-              <div className="bg-white rounded-[2rem] border border-[#F5DCE5] card-shadow p-6 sm:p-8 sticky top-28 space-y-6">
+            {/* Order Summary (1st at top on mobile/phone screens, right sticky on desktop) */}
+            <div className="lg:col-span-5 order-1 lg:order-2">
+              <div className="bg-white rounded-[2rem] border border-[#F5DCE5] card-shadow p-5 sm:p-8 lg:sticky lg:top-28 space-y-5">
                 <h2 className="font-serif font-bold text-base text-[#54243F] pb-3 border-b border-[#F5DCE5]">
                   {t('checkout.summaryTitle', { count: cartItems.length })}
                 </h2>
@@ -426,13 +519,6 @@ export default function CheckoutPage() {
                     </span>
                   </div>
 
-                  {appliedCoupon && (
-                    <div className="flex justify-between text-emerald-700 font-semibold">
-                      <span>{t('checkout.promoLabel', { code: appliedCoupon.code })}</span>
-                      <span>-{couponDiscount.toLocaleString()} {currency}</span>
-                    </div>
-                  )}
-
                   <div className="flex justify-between text-[#6f6877]">
                     <span className="flex items-center gap-1">
                       <Truck className="w-3.5 h-3.5 text-[#54243F]" />
@@ -459,17 +545,17 @@ export default function CheckoutPage() {
                   </div>
                 </div>
 
-                {/* Submit button */}
+                {/* Desktop Submit button */}
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full bg-[#54243F] hover:bg-[#431a32] text-white py-4 rounded-2xl font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-all disabled:opacity-50"
+                  className="hidden lg:flex w-full bg-[#54243F] hover:bg-[#431a32] text-white py-4 rounded-2xl font-bold text-xs uppercase tracking-wider items-center justify-center gap-2 shadow-lg hover:shadow-xl transition-all disabled:opacity-50"
                 >
                   <Lock className="w-4 h-4" />
                   <span>{submitting ? t('checkout.submitting') : t('checkout.confirmOrder')}</span>
                 </button>
 
-                <p className="text-[11px] text-[#6f6877] text-center leading-relaxed">
+                <p className="hidden lg:block text-[11px] text-[#6f6877] text-center leading-relaxed">
                   {t('checkout.termsNote')}
                 </p>
               </div>

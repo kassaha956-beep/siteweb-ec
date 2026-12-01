@@ -8,6 +8,8 @@ const upload = require('../middleware/uploadMiddleware');
 router.get('/', productController.getProducts);
 router.get('/featured', productController.getFeaturedProducts);
 router.get('/suggestions', productController.getProductSuggestions);
+router.get('/admin/export-csv', requireAdminAuth, productController.exportProductsCsv);
+router.post('/admin/import-csv', requireAdminAuth, productController.importProductsCsv);
 router.get('/:idOrSlug', productController.getProduct);
 
 // Admin routes

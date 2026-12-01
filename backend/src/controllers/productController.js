@@ -37,6 +37,24 @@ async function syncProductVariants(conn, productId, variants, baseSku) {
   return variants.length > 0 ? totalVariantStock : null;
 }
 
+async function syncProductPackItems(conn, packProductId, isPack, packItems) {
+  await conn.query('DELETE FROM product_pack_items WHERE pack_product_id = ?', [packProductId]);
+  if (!isPack || !Array.isArray(packItems) || packItems.length === 0) return;
+
+  const seen = new Set();
+  let order = 0;
+  for (const item of packItems) {
+    const itemId = parseInt(item.product_id, 10);
+    const qty = Math.max(parseInt(item.quantity || 1, 10), 1);
+    if (!itemId || itemId === Number(packProductId) || seen.has(itemId)) continue;
+    seen.add(itemId);
+    await conn.query(
+      'INSERT INTO product_pack_items (pack_product_id, item_product_id, quantity, display_order) VALUES (?, ?, ?, ?)',
+      [packProductId, itemId, qty, order++]
+    );
+  }
+}
+
 function slugify(text) {
   return text
     .toString()
@@ -61,11 +79,17 @@ async function getProducts(req, res, next) {
       sort = 'newest',
       featured,
       in_stock,
+      status,
+      stock_status,
+      is_pack,
+      country,
       admin = 'false',
     } = req.query;
 
     const isAdmin = admin === 'true';
-    const offset = (parseInt(page, 10) - 1) * parseInt(limit, 10);
+    const pageNum = Math.max(parseInt(page, 10) || 1, 1);
+    const limitNum = Math.min(Math.max(parseInt(limit, 10) || 12, 1), 100);
+    const offset = (pageNum - 1) * limitNum;
     const params = [];
     const countParams = [];
 
@@ -73,6 +97,10 @@ async function getProducts(req, res, next) {
 
     if (!isAdmin) {
       whereClauses.push('p.is_active = 1');
+    } else if (status === 'active') {
+      whereClauses.push('p.is_active = 1');
+    } else if (status === 'inactive') {
+      whereClauses.push('p.is_active = 0');
     }
 
     if (category) {
@@ -130,11 +158,33 @@ async function getProducts(req, res, next) {
       whereClauses.push('p.stock_quantity > 0');
     }
 
+    if (is_pack === 'true' || is_pack === '1') {
+      whereClauses.push('p.is_pack = 1');
+    } else if (is_pack === 'false' || is_pack === '0') {
+      whereClauses.push('p.is_pack = 0');
+    }
+
+    if (country) {
+      whereClauses.push('p.country_id = ?');
+      params.push(parseInt(country, 10));
+      countParams.push(parseInt(country, 10));
+    }
+
+    if (stock_status === 'in_stock') {
+      whereClauses.push('p.stock_quantity > 10');
+    } else if (stock_status === 'low') {
+      whereClauses.push('p.stock_quantity > 0 AND p.stock_quantity <= 10');
+    } else if (stock_status === 'out') {
+      whereClauses.push('p.stock_quantity <= 0');
+    }
+
     const whereSql = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
 
     // Sorting
     let orderSql = 'ORDER BY p.created_at DESC';
-    if (sort === 'price_asc') {
+    if (sort === 'grouped') {
+      orderSql = "ORDER BY COALESCE(co.name, 'zzzz') ASC, COALESCE(c.name, 'zzzz') ASC, p.is_pack ASC, p.created_at DESC";
+    } else if (sort === 'price_asc') {
       orderSql = 'ORDER BY COALESCE(p.discount_price, p.price) ASC';
     } else if (sort === 'price_desc') {
       orderSql = 'ORDER BY COALESCE(p.discount_price, p.price) DESC';
@@ -142,14 +192,14 @@ async function getProducts(req, res, next) {
       orderSql = 'ORDER BY p.views_count DESC, p.id DESC';
     } else if (sort === 'name_asc') {
       orderSql = 'ORDER BY p.name ASC';
+    } else if (sort === 'stock_asc') {
+      orderSql = 'ORDER BY p.stock_quantity ASC, p.id DESC';
     }
 
-    // Count query
+    // Fast count query without unnecessary joins
     const countQuery = `
       SELECT COUNT(p.id) as total
       FROM products p
-      LEFT JOIN categories c ON p.category_id = c.id
-      LEFT JOIN categories pcat ON c.parent_id = pcat.id
       ${whereSql}
     `;
     const [countResult] = await pool.query(countQuery, countParams);
@@ -161,6 +211,9 @@ async function getProducts(req, res, next) {
         p.*,
         c.name as category_name,
         c.slug as category_slug,
+        co.name as country_name,
+        co.flag as country_flag,
+        co.code as country_code,
         pcat.name as parent_category_name,
         pcat.slug as parent_category_slug,
         (
@@ -184,26 +237,38 @@ async function getProducts(req, res, next) {
           SELECT COUNT(*)
           FROM product_variants
           WHERE product_id = p.id AND is_active = 1
-        ) as variants_count
+        ) as variants_count,
+        (
+          SELECT COUNT(*)
+          FROM product_pack_items
+          WHERE pack_product_id = p.id
+        ) as pack_items_count,
+        (
+          SELECT GROUP_CONCAT(ip.name ORDER BY ppi.display_order ASC, ppi.id ASC SEPARATOR ' • ')
+          FROM product_pack_items ppi
+          INNER JOIN products ip ON ip.id = ppi.item_product_id
+          WHERE ppi.pack_product_id = p.id
+        ) as pack_items_summary
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
       LEFT JOIN categories pcat ON c.parent_id = pcat.id
+      LEFT JOIN countries co ON p.country_id = co.id
       ${whereSql}
       ${orderSql}
       LIMIT ? OFFSET ?
     `;
 
-    params.push(parseInt(limit, 10), parseInt(offset, 10));
+    params.push(limitNum, offset);
     const [products] = await pool.query(query, params);
 
     return res.json({
       success: true,
       data: products,
       pagination: {
-        page: parseInt(page, 10),
-        limit: parseInt(limit, 10),
+        page: pageNum,
+        limit: limitNum,
         total,
-        totalPages: Math.ceil(total / parseInt(limit, 10)) || 1,
+        totalPages: Math.ceil(total / limitNum) || 1,
       },
     });
   } catch (err) {
@@ -240,7 +305,7 @@ async function getFeaturedProducts(req, res, next) {
         ) as reviews_count
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
-      WHERE p.is_active = 1 AND p.is_featured = 1
+      WHERE p.is_active = 1 AND p.is_featured = 1 AND p.is_pack = 0
       ORDER BY p.views_count DESC, p.created_at DESC
       LIMIT ?
     `;
@@ -263,9 +328,13 @@ async function getProduct(req, res, next) {
       SELECT 
         p.*,
         c.name as category_name,
-        c.slug as category_slug
+        c.slug as category_slug,
+        co.name as country_name,
+        co.flag as country_flag,
+        co.code as country_code
       FROM products p
       LEFT JOIN categories c ON p.category_id = c.id
+      LEFT JOIN countries co ON p.country_id = co.id
       WHERE ${isNum ? 'p.id' : 'p.slug'} = ?
     `,
       [idOrSlug]
@@ -297,6 +366,40 @@ async function getProduct(req, res, next) {
       [product.id]
     );
     product.variants = variants;
+
+    // Fetch pack items if this product is a pack
+    if (product.is_pack) {
+      const [packItems] = await pool.query(
+        `SELECT ppi.item_product_id AS product_id, ppi.quantity, ppi.display_order,
+                ip.name, ip.slug, ip.price, ip.discount_price, ip.stock_quantity, ip.is_active,
+                c.name AS category_name,
+                (SELECT image_url FROM product_images WHERE product_id = ip.id ORDER BY is_primary DESC, display_order ASC, id ASC LIMIT 1) AS primary_image
+         FROM product_pack_items ppi
+         INNER JOIN products ip ON ip.id = ppi.item_product_id
+         LEFT JOIN categories c ON ip.category_id = c.id
+         WHERE ppi.pack_product_id = ?
+         ORDER BY ppi.display_order ASC, ppi.id ASC`,
+        [product.id]
+      );
+      product.pack_items = packItems;
+    } else {
+      product.pack_items = [];
+    }
+
+    // Always find active packs containing this product so they can be suggested
+    const [containingPacks] = await pool.query(
+      `SELECT p.id, p.name, p.slug, p.price, p.discount_price, p.stock_quantity, p.short_description,
+              c.name AS category_name,
+              (SELECT image_url FROM product_images WHERE product_id = p.id ORDER BY is_primary DESC, display_order ASC, id ASC LIMIT 1) AS primary_image,
+              (SELECT COUNT(*) FROM product_pack_items WHERE pack_product_id = p.id) AS pack_items_count
+       FROM product_pack_items ppi
+       INNER JOIN products p ON p.id = ppi.pack_product_id
+       LEFT JOIN categories c ON p.category_id = c.id
+       WHERE ppi.item_product_id = ? AND p.is_active = 1 AND p.is_pack = 1 AND p.id != ?
+       ORDER BY p.is_featured DESC, p.views_count DESC, p.id DESC`,
+      [product.id, product.id]
+    );
+    product.containing_packs = containingPacks;
 
     // Fetch review summary
     const [reviewStats] = await pool.query(
@@ -374,14 +477,17 @@ async function createProduct(req, res, next) {
       // 1. Insert product
       const [pRes] = await conn.query(
         `INSERT INTO products 
-         (category_id, name, slug, description, short_description, price, discount_price, cost_price, stock_quantity, sku, is_active, is_featured)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         (category_id, country_id, name, slug, description, short_description, usage_routine, key_ingredients, price, discount_price, cost_price, stock_quantity, sku, is_active, is_featured, is_pack)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           validated.category_id,
+          validated.country_id || null,
           validated.name,
           slug,
           validated.description || '',
           validated.short_description || '',
+          validated.usage_routine || '',
+          validated.key_ingredients || '',
           validated.price,
           validated.discount_price || null,
           validated.cost_price || 0,
@@ -389,6 +495,7 @@ async function createProduct(req, res, next) {
           sku,
           validated.is_active ? 1 : 0,
           validated.is_featured ? 1 : 0,
+          validated.is_pack ? 1 : 0,
         ]
       );
 
@@ -411,6 +518,9 @@ async function createProduct(req, res, next) {
       if (hasVariants) {
         await syncProductVariants(conn, productId, validated.variants, sku);
       }
+
+      // 2c. Insert pack items if product is a pack
+      await syncProductPackItems(conn, productId, validated.is_pack, validated.pack_items);
 
       // 3. Record initial stock in inventory_movements
       if (effectiveStock > 0) {
@@ -506,24 +616,31 @@ async function updateProduct(req, res, next) {
       await conn.query(
         `UPDATE products SET 
           category_id = ?, 
+          country_id = ?,
           name = ?, 
           slug = ?, 
           description = ?, 
           short_description = ?, 
+          usage_routine = ?,
+          key_ingredients = ?,
           price = ?, 
           discount_price = ?, 
           cost_price = ?, 
           stock_quantity = ?, 
           sku = ?, 
           is_active = ?, 
-          is_featured = ?
+          is_featured = ?,
+          is_pack = ?
         WHERE id = ?`,
         [
           validated.category_id,
+          validated.country_id || null,
           validated.name,
           slug,
           validated.description || '',
           validated.short_description || '',
+          validated.usage_routine || '',
+          validated.key_ingredients || '',
           validated.price,
           validated.discount_price || null,
           validated.cost_price || 0,
@@ -531,6 +648,7 @@ async function updateProduct(req, res, next) {
           validated.sku || currentProduct.sku,
           validated.is_active ? 1 : 0,
           validated.is_featured ? 1 : 0,
+          validated.is_pack ? 1 : 0,
           id,
         ]
       );
@@ -547,6 +665,11 @@ async function updateProduct(req, res, next) {
             );
           }
         }
+      }
+
+      // Sync pack items
+      if (!validated.is_pack || Array.isArray(req.body.pack_items)) {
+        await syncProductPackItems(conn, id, validated.is_pack, validated.pack_items || []);
       }
     });
 
@@ -605,17 +728,252 @@ async function deleteProduct(req, res, next) {
   }
 }
 
-// Image upload helper
+const { processAndSaveProductImage } = require('../services/imageService');
+
+// Image upload helper with automatic WebP compression & resizing
 async function uploadImage(req, res, next) {
   try {
-    if (!req.file) {
+    if (!req.file || !req.file.buffer) {
       return res.status(400).json({ success: false, message: 'Aucun fichier image reçu.' });
     }
-    const imageUrl = `/uploads/${req.file.filename}`;
+
+    const result = await processAndSaveProductImage(req.file.buffer, req.file.originalname);
+
     return res.json({
       success: true,
-      imageUrl,
-      fullUrl: `${req.protocol}://${req.get('host')}${imageUrl}`,
+      imageUrl: result.imageUrl,
+      fullUrl: `${req.protocol}://${req.get('host')}${result.imageUrl}`,
+      stats: {
+        originalSize: result.originalSize,
+        compressedSize: result.compressedSize,
+        savedPercent: result.savedPercent,
+        width: result.width,
+        height: result.height,
+        format: result.format,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+}
+
+function parseCsvLine(line, delimiter = ';') {
+  const result = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === delimiter && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  result.push(current.trim());
+  return result;
+}
+
+function parseCsvText(csvText) {
+  const cleaned = String(csvText || '').replace(/^\uFEFF/, '').trim();
+  if (!cleaned) return [];
+  const lines = cleaned.split(/\r?\n/).filter((l) => l.trim() !== '');
+  if (lines.length < 2) return [];
+
+  const firstLine = lines[0];
+  const delimiter = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length ? ';' : ',';
+  const headers = parseCsvLine(firstLine, delimiter).map((h) => h.toLowerCase().replace(/\s+/g, '_'));
+
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const values = parseCsvLine(lines[i], delimiter);
+    const obj = {};
+    headers.forEach((h, idx) => {
+      obj[h] = values[idx] !== undefined ? values[idx] : '';
+    });
+    rows.push(obj);
+  }
+  return rows;
+}
+
+// Admin: Export products as Excel-friendly CSV
+async function exportProductsCsv(req, res, next) {
+  try {
+    await ensureAllFeaturesSchema();
+    const [rows] = await pool.query(`
+      SELECT p.id, p.sku, p.name, c.name AS category_name, p.price, p.discount_price, p.cost_price,
+             p.stock_quantity, p.is_active, p.is_featured, p.short_description, p.usage_routine, p.key_ingredients
+      FROM products p
+      LEFT JOIN categories c ON c.id = p.category_id
+      ORDER BY p.id ASC
+    `);
+
+    const headers = [
+      'sku',
+      'name',
+      'category_name',
+      'price',
+      'discount_price',
+      'cost_price',
+      'stock_quantity',
+      'is_active',
+      'is_featured',
+      'short_description',
+      'usage_routine',
+      'key_ingredients',
+    ];
+    const escapeCell = (val) => `"${String(val ?? '').replace(/"/g, '""').replace(/\r?\n/g, ' ')}"`;
+    const csvLines = [
+      headers.join(';'),
+      ...rows.map((r) => headers.map((h) => escapeCell(r[h])).join(';')),
+    ];
+
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="lora-products-${new Date().toISOString().slice(0, 10)}.csv"`);
+    return res.send('\uFEFF' + csvLines.join('\n'));
+  } catch (err) {
+    next(err);
+  }
+}
+
+// Admin: Bulk import/update products from CSV or JSON rows
+async function importProductsCsv(req, res, next) {
+  try {
+    await ensureAllFeaturesSchema();
+    const inputRows = Array.isArray(req.body.rows) ? req.body.rows : parseCsvText(req.body.csv);
+    if (!inputRows || inputRows.length === 0) {
+      return res.status(400).json({ success: false, message: 'Aucune ligne valide trouvée dans le fichier CSV.' });
+    }
+
+    const [categories] = await pool.query('SELECT id, name FROM categories');
+    const catByName = new Map(categories.map((c) => [c.name.trim().toLowerCase(), c.id]));
+    const defaultCatId = categories[0]?.id || 1;
+
+    let created = 0;
+    let updated = 0;
+    const errors = [];
+
+    for (let idx = 0; idx < inputRows.length; idx++) {
+      const row = inputRows[idx];
+      const lineNum = idx + 2;
+      const sku = String(row.sku || '').trim();
+      const name = String(row.name || '').trim();
+      const price = parseFloat(row.price);
+
+      if (!name && !sku) {
+        errors.push(`Ligne ${lineNum}: nom ou SKU requis`);
+        continue;
+      }
+      if (Number.isNaN(price) || price <= 0) {
+        errors.push(`Ligne ${lineNum} (${name || sku}): prix invalide`);
+        continue;
+      }
+
+      const discountPrice = row.discount_price !== '' && row.discount_price != null ? parseFloat(row.discount_price) : null;
+      const costPrice = row.cost_price !== '' && row.cost_price != null ? parseFloat(row.cost_price) || 0 : 0;
+      const stockQty = row.stock_quantity !== '' && row.stock_quantity != null ? Math.max(0, parseInt(row.stock_quantity, 10) || 0) : 0;
+      const isActive = String(row.is_active ?? '1').trim() === '0' || String(row.is_active).toLowerCase() === 'false' ? 0 : 1;
+      const isFeatured = String(row.is_featured ?? '0').trim() === '1' || String(row.is_featured).toLowerCase() === 'true' ? 1 : 0;
+      const catId = row.category_id
+        ? parseInt(row.category_id, 10) || defaultCatId
+        : catByName.get(String(row.category_name || '').trim().toLowerCase()) || defaultCatId;
+
+      try {
+        let existingRows = [];
+        if (sku) {
+          [existingRows] = await pool.query('SELECT id FROM products WHERE sku = ?', [sku]);
+        }
+
+        if (existingRows.length > 0) {
+          const prodId = existingRows[0].id;
+          await pool.query(
+            `UPDATE products
+             SET name = COALESCE(NULLIF(?, ''), name),
+                 category_id = ?,
+                 price = ?,
+                 discount_price = ?,
+                 cost_price = ?,
+                 stock_quantity = ?,
+                 is_active = ?,
+                 is_featured = ?,
+                 short_description = COALESCE(NULLIF(?, ''), short_description),
+                 usage_routine = COALESCE(NULLIF(?, ''), usage_routine),
+                 key_ingredients = COALESCE(NULLIF(?, ''), key_ingredients)
+             WHERE id = ?`,
+            [
+              name,
+              catId,
+              price,
+              discountPrice && !Number.isNaN(discountPrice) ? discountPrice : null,
+              costPrice,
+              stockQty,
+              isActive,
+              isFeatured,
+              String(row.short_description || ''),
+              String(row.usage_routine || ''),
+              String(row.key_ingredients || ''),
+              prodId,
+            ]
+          );
+          updated++;
+        } else {
+          let baseSlug = slugify(name || sku);
+          let slug = baseSlug;
+          let counter = 1;
+          while (true) {
+            const [conflict] = await pool.query('SELECT id FROM products WHERE slug = ?', [slug]);
+            if (conflict.length === 0) break;
+            slug = `${baseSlug}-${counter++}`;
+          }
+          const finalSku = sku || `LORA-${Date.now().toString().slice(-6)}-${idx}`;
+          await pool.query(
+            `INSERT INTO products
+             (category_id, name, slug, description, short_description, usage_routine, key_ingredients, price, discount_price, cost_price, stock_quantity, sku, is_active, is_featured, is_pack)
+             VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+            [
+              catId,
+              name || finalSku,
+              slug,
+              String(row.short_description || ''),
+              String(row.usage_routine || ''),
+              String(row.key_ingredients || ''),
+              price,
+              discountPrice && !Number.isNaN(discountPrice) ? discountPrice : null,
+              costPrice,
+              stockQty,
+              finalSku,
+              isActive,
+              isFeatured,
+            ]
+          );
+          created++;
+        }
+      } catch (rowErr) {
+        errors.push(`Ligne ${lineNum} (${name || sku}): ${rowErr.message}`);
+      }
+    }
+
+    await logActivity({
+      actor: req.admin,
+      action: 'products_bulk_import',
+      entity: 'product',
+      entityId: 0,
+      details: `Import CSV produits : ${created} créé(s), ${updated} mis à jour`,
+    });
+
+    return res.json({
+      success: true,
+      created,
+      updated,
+      errors,
+      message: `${created} produit(s) créé(s), ${updated} mis à jour.`,
     });
   } catch (err) {
     next(err);
@@ -631,4 +989,6 @@ module.exports = {
   updateProduct,
   deleteProduct,
   uploadImage,
+  exportProductsCsv,
+  importProductsCsv,
 };

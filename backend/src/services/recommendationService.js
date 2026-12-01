@@ -141,7 +141,7 @@ async function getSuggestedProducts({ productIds = [], excludeIds = [], limit = 
       SUM(oi.quantity) AS units_sold
     FROM order_items oi
     INNER JOIN orders o ON o.id = oi.order_id
-    WHERE o.status != 'cancelled'
+    WHERE o.status NOT IN ('cancelled', 'returned')
     GROUP BY oi.product_id`
   );
 
@@ -168,7 +168,7 @@ async function getSuggestedProducts({ productIds = [], excludeIds = [], limit = 
           co_purchase_count: 0,
           suggestion_score: Number(score.toFixed(2)),
           suggestion_reason_type: sales.orderCount > 0 ? 'best_seller' : 'routine_match',
-          suggestion_reason: sales.orderCount > 0 ? 'Soin plébiscité' : 'Sélection BIYODO',
+          suggestion_reason: sales.orderCount > 0 ? 'Soin plébiscité' : 'Sélection LORA beauty',
         };
       })
       .sort((a, b) => b.suggestion_score - a.suggestion_score || b.id - a.id)
@@ -184,6 +184,26 @@ async function getSuggestedProducts({ productIds = [], excludeIds = [], limit = 
   );
 
   const anchorCategoryIds = new Set(anchorProducts.map((p) => p.category_id).filter(Boolean));
+
+  // 0. Packs containing any of the anchor products (ALWAYS prioritize these!)
+  const packMatchSet = new Set();
+  if (anchorIds.length > 0) {
+    const [packRows] = await pool.query(
+      `SELECT DISTINCT ppi.pack_product_id
+       FROM product_pack_items ppi
+       INNER JOIN products p ON p.id = ppi.pack_product_id
+       WHERE ppi.item_product_id IN (?)
+         AND p.is_active = 1
+         AND p.is_pack = 1
+         AND p.stock_quantity > 0`,
+      [anchorIds]
+    );
+    for (const row of packRows) {
+      if (!excludedSet.has(row.pack_product_id)) {
+        packMatchSet.add(row.pack_product_id);
+      }
+    }
+  }
   const anchorTokens = new Set();
   let priceSum = 0;
   for (const ap of anchorProducts) {
@@ -284,14 +304,22 @@ async function getSuggestedProducts({ productIds = [], excludeIds = [], limit = 
       (cand.is_featured ? 3 : 0) +
       Math.min(Number(cand.views_count || 0) * 0.05, 3);
 
-    const totalScore =
-      coPurchaseScore + categoryScore + tokenScore + priceProximityScore + popularityScore;
+    const isPackMatch = packMatchSet.has(cand.id);
+    const packBoost = isPackMatch ? 500 : 0;
 
-    const reasonMeta = buildReasonMetadata({
-      coOrderCount: coOrder.coOrderCount,
-      coCustomerCount,
-      sameCategory,
-    });
+    const totalScore =
+      packBoost + coPurchaseScore + categoryScore + tokenScore + priceProximityScore + popularityScore;
+
+    const reasonMeta = isPackMatch
+      ? {
+          suggestion_reason_type: 'pack_bundle',
+          suggestion_reason: 'Pack incluant ce produit',
+        }
+      : buildReasonMetadata({
+          coOrderCount: coOrder.coOrderCount,
+          coCustomerCount,
+          sameCategory,
+        });
 
     return {
       ...cand,

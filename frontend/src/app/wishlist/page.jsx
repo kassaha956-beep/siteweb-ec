@@ -28,7 +28,7 @@ export default function WishlistPage() {
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end gap-4">
           <div>
             <span className="text-xs font-bold uppercase tracking-widest text-[#E9A5BE]">
-              BIYODO Selection
+              LORA beauty Selection
             </span>
             <h1 className="text-3xl sm:text-4xl font-serif font-bold text-[#54243F] mt-1">
               {t('wishlist.title')} ({wishlistItems.length})

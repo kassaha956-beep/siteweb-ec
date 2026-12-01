@@ -50,6 +50,7 @@ async function streamNotifications(req, res) {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders?.();
 
   let lastSeenId = parseInt(req.query.lastId || '0', 10) || 0;

@@ -9,8 +9,14 @@ const pool = mysql.createPool({
   password: process.env.DB_PASSWORD || '',
   database: process.env.DB_NAME || 'ecommerce_db',
   waitForConnections: true,
-  connectionLimit: 15,
+  connectionLimit: parseInt(process.env.DB_POOL_LIMIT || '50', 10),
+  maxIdle: parseInt(process.env.DB_MAX_IDLE || '20', 10),
+  idleTimeout: 60000,
   queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 10000,
+  connectTimeout: 10000,
+  charset: 'utf8mb4',
   dateStrings: true,
 });
 

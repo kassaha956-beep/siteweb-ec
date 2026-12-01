@@ -80,8 +80,37 @@ async function updateWilaya(req, res, next) {
   }
 }
 
+// Public: Get communes (baladiyas) for a wilaya by wilaya id or code
+async function getWilayaCommunes(req, res, next) {
+  try {
+    await ensureAllFeaturesSchema();
+    const { id } = req.params;
+    const [wilayaRows] = await pool.query(
+      'SELECT id, code, name FROM wilayas WHERE id = ? OR LPAD(code, 2, "0") = LPAD(?, 2, "0") LIMIT 1',
+      [id, id]
+    );
+    if (wilayaRows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Wilaya non trouvée.' });
+    }
+
+    const wilayaCode = String(wilayaRows[0].code).padStart(2, '0');
+    const [communes] = await pool.query(
+      `SELECT id, commune_name, commune_name_ascii, daira_name, daira_name_ascii, wilaya_code
+       FROM algeria_cities
+       WHERE LPAD(wilaya_code, 2, '0') = ?
+       ORDER BY commune_name_ascii ASC`,
+      [wilayaCode]
+    );
+
+    return res.json({ success: true, data: communes });
+  } catch (err) {
+    next(err);
+  }
+}
+
 module.exports = {
   getWilayas,
   getWilayaDelivery,
+  getWilayaCommunes,
   updateWilaya,
 };

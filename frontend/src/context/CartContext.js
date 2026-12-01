@@ -81,6 +81,12 @@ export function CartProvider({ children }) {
             original_price: parseFloat(rawPrice),
             image_url: product.primary_image || (product.images && product.images[0]?.image_url) || '',
             category_name: product.category_name || '',
+            is_pack: Boolean(product.is_pack === 1 || product.is_pack === true || (product.pack_items_count || 0) > 0),
+            pack_items_count: Number(product.pack_items_count || (Array.isArray(product.pack_items) ? product.pack_items.length : 0)),
+            pack_items: Array.isArray(product.pack_items)
+              ? product.pack_items.map((pi) => ({ product_id: pi.product_id, name: pi.name, slug: pi.slug }))
+              : [],
+            pack_items_summary: product.pack_items_summary || '',
             quantity: initialQty,
             stock_quantity: maxStock,
           },
@@ -117,6 +123,7 @@ export function CartProvider({ children }) {
   const clearCart = () => {
     setCartItems([]);
     setAppliedCoupon(null);
+    setIsCartOpen(false);
     localStorage.removeItem('biyodo_cart');
     localStorage.removeItem('biyodo_coupon');
   };
